@@ -60,13 +60,8 @@ constexpr float DISPLAY_BAND_GAIN[BAND_COUNT] =
 // pinned to 100%. This affects only the shared visual scale.
 constexpr float DISPLAY_HEADROOM = 1.12f;
 
-// Nearest bins to the original rounded Hz boundaries. Each range is
-// half-open, covering bins 1..511 exactly once (exclude DC and Nyquist).
 static_assert(FFT_SIZE == 1024 && SAMPLE_RATE == 44100.0f && BAND_COUNT == 16,
               "Review RTA bin edges for the new FFT configuration");
-constexpr uint16_t rtaBinEdges[BAND_COUNT + 1] = {
-    1, 2, 3, 4, 6, 8, 11, 16, 23, 33, 47, 66, 93, 132, 187, 264, 512
-};
 
 void calculateRTABands()
 {
@@ -293,91 +288,12 @@ void processFFT()
 
 // ==================================================
 
-float get12Band(
-
-    uint8_t band,
-
-    float exponent
-
-)
-
+float get12Band(uint8_t band, float exponent)
 {
+    if (band >= BAND12_COUNT) return 0.0f;
+    float value = 0.0f;
+    for (uint8_t i = groupedEdges[band]; i < groupedEdges[band + 1]; ++i)
+        value = max(value, smoothedBands[i]);
 
-    uint8_t first =
-
-        band *
-
-        BAND_COUNT /
-
-        BAND12_COUNT;
-
-    uint8_t end =
-
-        (band + 1) *
-
-        BAND_COUNT /
-
-        BAND12_COUNT;
-
-    if (end <= first)
-
-    {
-
-        end =
-
-            first + 1;
-
-    }
-
-    float value =
-
-        0.0f;
-
-    for (uint8_t i = first;
-
-         i < end &&
-
-         i < BAND_COUNT;
-
-         i++)
-
-    {
-
-        value =
-
-            max(
-
-                value,
-
-                smoothedBands[i]
-
-            );
-
-    }
-
-    value /=
-
-        autoPeak;
-
-    value =
-
-        constrain(
-
-            value,
-
-            0.0f,
-
-            1.0f
-
-        );
-
-    return powf(
-
-        value,
-
-        exponent
-
-    );
-
+    return powf(constrain(value / autoPeak, 0.0f, 1.0f), exponent);
 }
-

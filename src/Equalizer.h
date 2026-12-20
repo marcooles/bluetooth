@@ -7,6 +7,7 @@
 constexpr float SAMPLE_RATE = 44100.0f;
 
 constexpr uint8_t EQ_BAND_COUNT = 5;
+constexpr uint16_t eqBandHz[EQ_BAND_COUNT] = {80, 250, 1000, 4000, 10000};
 
 struct BiquadCoeffs
 {

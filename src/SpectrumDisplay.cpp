@@ -1,6 +1,7 @@
 #include <cstring>
 #include "DisplayManager.h"
 #include "DisplayStyle.h"
+#include "PanelText.h"
 #include "SpectrumDisplay.h"
 #include "SpectrumBackgrounds.h"
 
@@ -10,7 +11,7 @@ using namespace DisplayStyle;
 
 namespace
 {
-// Keep the original grouping, quantisation, response curves and peak motion.
+// Keep the original quantisation, response curves and peak motion.
 // Only one mode is visible at a time, so all of them share the dirty state.
 namespace art = SpectrumBackgrounds;
 enum Scene { Landscape, Horizon, Waves, Matrix };
@@ -29,7 +30,7 @@ constexpr Style styles[] = {
     {16, 23, 8, 1.80f, Landscape, rgb(41, 209, 157),  art::mountains, art::classic},  // Classic LED
     {16, 29, 6, 2.45f, Landscape, violet,             art::orbit,     art::neon},     // Neon Dynamic
     {16, 88, 1, 2.00f, Horizon,   cyan},                                             // Center Bars
-    {16, 12, 8, 2.20f, Horizon,   pink},                                             // Mirror LED
+    {16, 12, 7, 2.20f, Horizon,   pink},                                             // Mirror LED
     {16, 25, 7, 1.55f, Landscape, rgb(49, 201, 188),  art::city,      art::peak},     // Peak Hold
     {16, 25, 7, 2.35f, Landscape, cyan,               art::orbit,     art::rainbow},  // Rainbow LED
     {12, 20, 9, 1.75f, Landscape, rgb(72, 254, 102),  art::city,      art::retro},    // Retro Green
@@ -43,10 +44,18 @@ static_assert(sizeof(styles) / sizeof(*styles) == WINAMP_FIRE + 1,
               "Keep spectrum styles in VisualMode order");
 static_assert(BAND_COUNT == 16 && BAND12_COUNT == 12, "Review bar widths and groupings");
 
-constexpr int center = 134;
-constexpr int floorY = 225;
+constexpr int center = 125;
+constexpr int floorY = 217;
 constexpr int left = 8;
 constexpr int span = 304;
+constexpr int barWidth = 17;
+
+// Keep the same bar width in every style. Only the gap changes for 12 bars.
+constexpr int barCenter(int count, int band)
+{
+    const int pitch = span / count;
+    return left + (span - count * pitch) / 2 + band * pitch + pitch / 2;
+}
 uint8_t height[BAND_COUNT], marker[BAND_COUNT];
 float peaks[BAND_COUNT];
 uint16_t lastColor[BAND_COUNT];
@@ -67,7 +76,7 @@ uint16_t sky(const Style& style, int x, int y)
     // Use the same coordinates on entry and when restoring a falling LED.
     if (style.scene == Landscape)
     {
-        static_assert(art::width == 310 && art::height == floorY - 33,
+        static_assert(art::width == 310 && art::height >= floorY - 33,
                       "Background artwork must fit the spectrum window");
         const int offset = (y - 33) * art::width + (x - 5);
         return style.palette[style.pixels[offset]];
@@ -114,10 +123,10 @@ uint16_t rainbow(uint8_t p)
     return rgb(255, 43 + (p - 170) * 212 / 85, 0);
 }
 
-constexpr uint16_t green = rgb(27, 247, 98);
-constexpr uint16_t amber = rgb(255, 151, 15);
-constexpr uint16_t red = rgb(255, 40, 35);
-constexpr uint16_t yellow = rgb(255, 225, 21);
+constexpr uint16_t green = rgb(36, 233, 128);
+constexpr uint16_t amber = rgb(255, 159, 32);
+constexpr uint16_t red = rgb(255, 57, 48);
+constexpr uint16_t yellow = rgb(255, 213, 48);
 
 uint16_t segmentColor(int seg, float level, uint16_t bandColor)
 {
@@ -129,7 +138,7 @@ uint16_t segmentColor(int seg, float level, uint16_t bandColor)
                    level < .92f ? pink : TFT_WHITE;
         case MIRROR_LED: return level < .55f ? cyan : level < .82f ? pink : TFT_WHITE;
         case PEAK_HOLD: return level < .68f ? green : level < .88f ? amber : red;
-        case RETRO_GREEN: return rgb(68, 255, 64);
+        case RETRO_GREEN: return rgb(86, 243, 85);
         case VERTICAL_RAINBOW:
         case PIXEL_MATRIX:
             return level < .35f ? cyan : level < .65f ? green :
@@ -149,11 +158,11 @@ uint16_t led(int x, int y, int w, int h, uint16_t color)
     const int edge = min(x, w - 1 - x);
     if (visualMode == PIXEL_MATRIX)
     {
-        // Three individual 7x8 lenses per cell.
-        const int u = (x % 8) - 3;
+        // Two round lenses, inset equally from the edges.
+        const int u = x - (x < w / 2 ? 3 : w - 4);
         const int r2 = u * u + (y - 3) * (y - 3);
-        if (u == 4 || r2 > 17) return panel;
-        if (u == -1 && y == 1) return mix(color, TFT_WHITE, 20);
+        if (abs(u) > 3 || r2 > 17) return panel;
+        if (u == -1 && y == 1) return mix(color, TFT_WHITE, color == rgb(21, 43, 53) ? 5 : 20);
         return dim(color, max(5, 32 - r2 - y));
     }
     if (visualMode == NEON_DYNAMIC)
@@ -165,14 +174,14 @@ uint16_t led(int x, int y, int w, int h, uint16_t color)
         return y == 2 ? color : dim(color, 24);
     }
     if (visualMode == RETRO_GREEN && x % 4 == 3) return dim(color, 11);
-    if (y == h - 1 || x == w - 1) return dim(color, 9);
-    if (y == 0) return edge == 0 ? panel : mix(color, TFT_WHITE, x < w / 3 ? 22 : 12);
-    if (x == 0) return dim(color, 19);
-    if (x == 1 || (x == 2 && y == 1)) return mix(color, TFT_WHITE, 14);
-    if (x >= w - 3) return dim(color, 17);
+    if (y == h - 1 || x == w - 1) return dim(color, 8);
+    if (y == 0) return edge == 0 ? panel : mix(color, TFT_WHITE, 15 - x * 10 / w);
+    if (x == 0) return dim(color, 17);
+    if (x == 1) return mix(color, TFT_WHITE, 9);
+    if (x == w - 2) return dim(color, 17);
     if (visualMode == WINAMP_FIRE || visualMode == WINAMP_CLASSIC)
         return y == h - 2 ? dim(color, 21) : color;
-    return y == h - 2 ? dim(color, 22) : x < w / 2 ? color : dim(color, 28);
+    return dim(color, 32 - (y - 1) * 11 / (h - 3) - x * 3 / w);
 }
 
 void segment(const Style& style, int x, int w, int seg, uint16_t color, bool peak,
@@ -225,8 +234,8 @@ void cylinder(const Style& style, int x, int w, int old, int active, uint16_t co
             if (end <= 0 || (end == 1 && edge < 3) || (end == 2 && !edge))
                 return sky(style, i, j);
             if (v == 0) return silver;
-            const int highlight = max(0, 25 - 8 * abs(u - 4));
-            uint16_t c = dim(color, min(32, 9 + edge * 4));
+            const int highlight = max(0, 20 - 6 * abs(u - 4));
+            uint16_t c = dim(color, min(32, 7 + edge * 4));
             if (end < 3) c = side ? dim(color, 10) : mix(color, TFT_WHITE, 20);
             else if (end == 3) c = dim(color, 14);
             else c = mix(c, TFT_WHITE, highlight);
@@ -237,21 +246,47 @@ void cylinder(const Style& style, int x, int w, int old, int active, uint16_t co
 
 void reflection(int x, int w, uint16_t color)
 {
-    paint(x, floorY, w, 10, [=](int i, int y) -> uint16_t {
+    paint(x, floorY, w, 3, [=](int i, int y) -> uint16_t {
         const int row = y - floorY;
         const int edge = min(i - x, x + w - i - 1);
-        const int light = row == 0 ? 20 : max(0, 12 - row - (row & 1) * 4);
+        const int light = row == 0 ? 17 : row == 1 ? 8 : 3;
         return mix(panel, color, edge < 2 ? light / 2 : light);
     });
 }
 
+// Place each label under the bar that contains its nearest FFT bin.
+int frequencyX(int count, int hz)
+{
+    const int bin = int(hz * FFT_SIZE / SAMPLE_RATE + 0.5f);
+    int band = 0;
+    while (band < count - 1)
+    {
+        const int next = count == BAND_COUNT ? band + 1 : groupedEdges[band + 1];
+        if (bin < rtaBinEdges[next]) break;
+        ++band;
+    }
+    return barCenter(count, band);
+}
+
+void frequencyScale(int count)
+{
+    tft.fillRect(5, floorY, 310, 235 - floorY, panel);
+    tft.drawFastHLine(5, 220, 310, rgb(50, 64, 78));
+
+    for (int i = 0; i < EQ_BAND_COUNT; ++i)
+    {
+        const int x = frequencyX(count, eqBandHz[i]);
+        tft.drawFastVLine(x, 220, 3, accent);
+        PanelText::draw(PanelText::scale, eqBandNames[i], x, 229, silver, panel);
+    }
+    PanelText::draw(PanelText::scale, "Hz", 305, 229, accent, panel);
+}
+
 void drawBand(const Style& style, int band, float delta, uint8_t wave)
 {
-    const int x0 = left + span * band / style.bands;
-    const int x1 = left + span * (band + 1) / style.bands;
+    const int x = barCenter(style.bands, band) - barWidth / 2;
+    constexpr int w = barWidth;
     const bool winamp = visualMode == WINAMP_CLASSIC || visualMode == WINAMP_FIRE;
-    const int x = x0 + (winamp ? 2 : 1);
-    const int w = style.scene == Matrix ? 23 : x1 - x0 - 2 * (x - x0);
     float n;
     if (style.bands == BAND12_COUNT)
         n = get12Band(band, style.exponent);
@@ -324,13 +359,13 @@ void draw()
     const float delta = constrain(float(now - lastTick), 0.0f, 85.0f);
     lastTick = now;
     tft.startWrite();
-    if (!ready && style.scene == Matrix)
-        tft.fillRect(5, 33, 310, 202, panel);
-    else if (!ready)
+    if (!ready)
     {
-        paint(5, 33, 310, 202, [&](int x, int y) {
-            return y >= floorY && style.scene != Horizon ? panel : sky(style, x, y);
-        });
+        if (style.scene == Matrix)
+            tft.fillRect(5, 33, 310, floorY - 33, panel);
+        else
+            paint(5, 33, 310, floorY - 33, [&](int x, int y) { return sky(style, x, y); });
+        frequencyScale(style.bands);
     }
     for (int i = 0; i < style.bands; ++i) drawBand(style, i, delta, now / 30);
     tft.endWrite();

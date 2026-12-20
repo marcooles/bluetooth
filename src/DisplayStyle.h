@@ -1,11 +1,15 @@
 #pragma once
 
 #include <TFT_eSPI.h>
+#include "Equalizer.h"
 
 extern TFT_eSPI tft;
 
 namespace DisplayStyle
 {
+// Fader centers on the equalizer screen.
+constexpr int eqCenters[EQ_BAND_COUNT] = {50, 105, 160, 215, 270};
+
 constexpr uint16_t rgb(int r, int g, int b)
 {
     return ((r & 248) << 8) | ((g & 252) << 3) | (b >> 3);
@@ -30,7 +34,11 @@ constexpr uint16_t cyan = rgb(36, 219, 255);
 constexpr uint16_t violet = rgb(104, 87, 255);
 constexpr uint16_t pink = rgb(255, 54, 174);
 constexpr uint16_t silver = rgb(223, 236, 250);
-constexpr uint16_t panel = rgb(8, 12, 22);
+constexpr uint16_t panel = rgb(11, 16, 23);
+constexpr uint16_t white = rgb(242, 247, 252);
+constexpr uint16_t muted = rgb(158, 177, 194);
+constexpr uint16_t accent = rgb(56, 225, 238);
+constexpr uint16_t warm = rgb(255, 171, 75);
 
 // The two halves of the splash logo's light rail meet at indigo.
 inline uint16_t rail(int x)

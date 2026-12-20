@@ -469,7 +469,7 @@ void updateEQCoefficients()
 
         makeLowShelf(
 
-            80.0f,
+            eqBandHz[0],
 
             eqGain[0]
 
@@ -479,7 +479,7 @@ void updateEQCoefficients()
 
         makePeaking(
 
-            250.0f,
+            eqBandHz[1],
 
             1.0f,
 
@@ -491,7 +491,7 @@ void updateEQCoefficients()
 
         makePeaking(
 
-            1000.0f,
+            eqBandHz[2],
 
             1.0f,
 
@@ -503,7 +503,7 @@ void updateEQCoefficients()
 
         makePeaking(
 
-            4000.0f,
+            eqBandHz[3],
 
             1.0f,
 
@@ -515,7 +515,7 @@ void updateEQCoefficients()
 
         makeHighShelf(
 
-            10000.0f,
+            eqBandHz[4],
 
             eqGain[4]
 

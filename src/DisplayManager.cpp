@@ -1,5 +1,6 @@
 #include "DisplayManager.h"
 #include "DisplayStyle.h"
+#include "PanelText.h"
 #include "SpectrumDisplay.h"
 #include "SplashScreen.h"
 #include <cstring>
@@ -10,28 +11,29 @@ TFT_eSPI tft;
 
 const char* const visualModeNames[] =
 {
-    "Classic LED",
-    "Neon Dynamic",
-    "Center Bars",
-    "Mirror LED",
-    "Peak Hold",
-    "Rainbow LED",
-    "Retro Green",
-    "Vertical Rainbow",
-    "Color Wave",
-    "Pixel Matrix",
-    "Winamp Classic",
-    "Winamp Fire",
-    "Dual Gauge",
-    "Retro VU",
-    "Scope CRT",
-    "Scope Stereo",
-    "Equalizer"
+    "CLASSIC LED",
+    "NEON DYNAMIC",
+    "CENTER BARS",
+    "MIRROR LED",
+    "PEAK HOLD",
+    "RAINBOW LED",
+    "RETRO GREEN",
+    "VERTICAL RAINBOW",
+    "COLOR WAVE",
+    "PIXEL MATRIX",
+    "WINAMP CLASSIC",
+    "WINAMP FIRE",
+    "DUAL GAUGE",
+    "RETRO VU",
+    "SCOPE CRT",
+    "SCOPE STEREO",
+    "EQUALIZER"
 };
 static_assert(sizeof(visualModeNames) / sizeof(visualModeNames[0]) == MODE_COUNT,
               "Each visual mode needs a display name");
 
 using namespace DisplayStyle;
+using PanelText::Align;
 
 static const char* overlayText = nullptr;
 static const char* overlayTextLine2 = nullptr;
@@ -50,155 +52,163 @@ void drawScreenHeader(uint8_t brightness)
     const bool enabled = audioProcessingEnabled;
     auto lit = [=](uint16_t c) { return shade(c, brightness); };
     tft.startWrite();
-    paint(0, 0, 320, 30, [&](int x, int y) {
-        if (y == 0) return lit(rgb(67, 83, 106));
-        if (y >= 26) return lit(dim(rail(x), y == 27 ? 32 : y == 29 ? 3 : 10));
-        return lit(mix(panel, rgb(61, 75, 96), y < 14 ? 18 - y : (y - 14) / 2));
-    });
 
-    // Five italic light pipes and a fine interference pattern echo the splash.
-    constexpr int lengths[] = {7, 13, 19, 9, 15};
-    for (int i = 0; i < 5; ++i)
+    // Satin graphite faceplate, with a detent on the rail for each mode.
+    auto finish = [&](int, int y) {
+        return lit(mix(panel, rgb(55, 66, 79), y == 0 ? 32 : 16 - y / 2));
+    };
+    paint(0, 0, 320, 28, finish);
+    tft.fillRect(0, 28, 320, 5, TFT_BLACK);
+    for (int i = 0; i < MODE_COUNT; ++i)
     {
-        const int half = lengths[i] / 2;
-        for (int y = -half; y <= half; ++y)
-        {
-            const int x = 9 + 5 * i - (y + 9) / 4;
-            const uint16_t c = rail(79 * i);
-            tft.drawFastHLine(x, 13 + y, 3, lit(y == -half ? silver : c));
-        }
+        const int x = 5 + i * 310 / MODE_COUNT;
+        const int w = 5 + (i + 1) * 310 / MODE_COUNT - x - 2;
+        tft.fillRect(x + 1, 29, w, 2, lit(i == visualMode ? accent : rgb(49, 61, 72)));
     }
 
-    const char* title = visualMode == EQUALIZER
-        ? (uiState == EQ_EDIT_MODE ? "Equalizer  /  EDIT" : "Equalizer  /  PLAY")
-        : visualModeNames[visualMode];
-    tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(TFT_BLACK);
-    tft.drawString(title, 38, 6, 2);
-    tft.setTextColor(lit(silver));
-    tft.drawString(title, 37, 5, 2);
-
-    for (int x = 166; x < 236; x += 2)
+    // Matching fader symbol on every page.
+    constexpr int stops[] = {11, 18, 9};
+    for (int i = 0; i < 3; ++i)
     {
-        const int amp = min(10, min(x - 166, 236 - x) / 2);
-        for (int j = 0; j < 5; ++j)
-        {
-            const int y = 13 + lroundf(amp * sinf((x - 166) * .105f + j * .45f) * .82f);
-            tft.drawPixel(x, y, lit(dim(rail((x - 166) * 4), 11 + j * 4)));
-        }
+        const int x = 12 + i * 7;
+        tft.drawFastVLine(x, 6, 16, lit(dim(accent, 22)));
+        tft.fillRect(x - 2, stops[i] - 2, 5, 6, lit(panel));
+        tft.fillRect(x - 2, stops[i] - 1, 5, 4, lit(accent));
     }
 
-    tft.fillRoundRect(242, 3, 72, 21, 7, lit(rgb(95, 109, 131)));
-    tft.fillRoundRect(242, 2, 72, 21, 7, TFT_BLACK);
-    tft.fillRoundRect(243, 3, 70, 19, 6, lit(panel));
-    const uint16_t lamp = enabled ? cyan : rgb(122, 129, 143);
-    tft.fillCircle(251, 13, 5, lit(dim(lamp, 8)));
-    tft.fillCircle(251, 13, 3, lit(lamp));
-    tft.drawFastHLine(250, 11, 2, lit(silver));
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(lit(enabled ? silver : rgb(171, 183, 199)));
-    tft.drawString(enabled ? "DSP ON" : "DSP OFF", 285, 13, 2);
+    PanelText::drawOn(PanelText::title, visualModeNames[visualMode], 38, 14,
+                      lit(white), finish, Align::Left);
+    if (visualMode == EQUALIZER)
+    {
+        const bool edit = uiState == EQ_EDIT_MODE;
+        PanelText::drawOn(PanelText::scale, edit ? "EDIT" : "PLAY", 153, 14,
+                          lit(edit ? accent : muted), finish, Align::Left, 1);
+    }
+
+    tft.drawFastVLine(228, 6, 16, lit(rgb(6, 9, 14)));
+    tft.drawFastVLine(229, 6, 16, lit(rgb(64, 75, 88)));
+    const uint16_t lamp = enabled ? accent : warm;
+    tft.fillCircle(242, 14, 5, lit(dim(lamp, 8)));
+    tft.fillCircle(242, 14, 3, lit(lamp));
+    tft.drawFastHLine(241, 12, 2, lit(white));
+    PanelText::drawOn(PanelText::label, enabled ? "DSP ON" : "DSP OFF", 282, 15,
+                      lit(enabled ? white : warm), finish);
 
     // Recessed opening. Everything that moves stays inside x=5..314, y=33..234.
-    constexpr uint16_t steel[] = {rgb(79, 91, 108), rgb(38, 48, 65), rgb(21, 28, 42),
-                                  rgb(4, 6, 12), rgb(1, 2, 6)};
+    constexpr uint16_t steel[] = {rgb(67, 79, 91), rgb(38, 48, 61), rgb(21, 28, 38),
+                                  rgb(4, 6, 10), rgb(1, 2, 5)};
     for (int i = 0; i < 5; ++i)
     {
         tft.drawFastVLine(i, 30, 210, lit(steel[i]));
         tft.drawFastVLine(319 - i, 30, 210, lit(steel[(i + 1) % 5]));
         tft.drawFastHLine(i, 239 - i, 320 - 2 * i, lit(steel[(i + 2) % 5]));
     }
-    tft.fillRect(5, 30, 310, 3, lit(steel[3]));
     tft.endWrite();
 }
 
-// Five brushed aluminium faders with recessed scales and red index lines.
-constexpr int EQ_TOP = 37, EQ_CENTER_Y = 115, EQ_HEIGHT = 157;
-constexpr int eqCenters[EQ_BAND_COUNT] = {48, 104, 160, 216, 272};
+// The side scales, engraved ticks and faders all use the same zero reference.
+constexpr int EQ_CENTER_Y = 113;
+constexpr int EQ_TOP = 35, EQ_END = 191;
 static bool eqTrackCacheValid[EQ_BAND_COUNT] = {};
 static float eqTrackCachedGain[EQ_BAND_COUNT] = {};
 static bool eqTrackCachedSelected[EQ_BAND_COUNT] = {};
 
 static int eqMarkerY(float gain)
 {
-    return EQ_CENTER_Y - int(roundf(constrain(gain, -12.0f, 12.0f) * 5.75f));
+    return EQ_CENTER_Y - int(roundf(constrain(gain, -12.0f, 12.0f) * 5.5f));
 }
 
-static uint16_t track(int x, int y)
+static uint16_t gainColor(float gain)
+{
+    return gain > .05f ? warm : gain < -.05f ? accent : white;
+}
+
+// Recessed rail with a luminous strip between unity and the current gain.
+static uint16_t track(int x, int y, int marker, bool selected, uint16_t light)
 {
     const int d = abs(x);
-    if (d >= 19 || y == EQ_TOP || y == EQ_TOP + EQ_HEIGHT - 1) return rgb(28, 37, 53);
-    if (d <= 2) return rgb(3, 6, 11);
-    if (d == 3) return x < 0 ? rgb(32, 39, 49) : silver;
-    const int db = (abs(y - EQ_CENTER_Y) * 4 + 11) / 23;
-    const int tick = abs(y - EQ_CENTER_Y) - (db * 23 + 2) / 4;
-    if (db <= 12 && d >= 7 && d <= (db % 3 == 0 ? 17 : 11))
+    const int offset = abs(y - EQ_CENTER_Y);
+    const int db = (offset * 2 + 5) / 11;
+    const int edge = min(25 - d, min(y - EQ_TOP, EQ_END - 1 - y));
+    if (edge == 0) return selected ? dim(accent, 24) : rgb(4, 8, 14);
+    if (edge == 1) return selected ? dim(accent, 9) : rgb(46, 56, 68);
+
+    if (d <= 5 && offset <= 71)
     {
-        if (tick == 0) return db == 0 ? rgb(189, 24, 44) : rgb(32, 43, 62);
-        if (tick == 1) return silver;
+        const bool active = y >= min(marker, EQ_CENTER_Y) && y <= max(marker, EQ_CENTER_Y);
+        if (d == 5) return x < 0 ? rgb(6, 9, 14) : rgb(73, 83, 94);
+        if (d == 4) return rgb(13, 19, 26);
+        if (active) return d <= 1 ? light : dim(light, 9);
+        return rgb(1, 3, 6);
     }
-    const int grain = ((y * 17 + x / 6) & 7) - 3;
-    int v = 179 - (y - EQ_TOP) / 3 + grain + (y < EQ_CENTER_Y + x / 3 ? 17 : 0);
-    if (x < -15 || x > 14) v -= 40;
-    if (x > -14 && x < -10) v += 17;
-    return rgb(v - 12, v, v + 18);
+
+    const int length = db == 0 ? 23 : db % 6 == 0 ? 20 : db % 3 == 0 ? 16 : 12;
+    if (d >= 9 && d <= length && db <= 12 && offset == (db * 11 + 1) / 2)
+    {
+        if (db == 0) return selected ? accent : white;
+        return db % 3 == 0 ? muted : rgb(86, 101, 114);
+    }
+    const int grain = (y * 13 + d / 6) & 3;
+    const int value = 40 - (y - EQ_TOP) / 10 + grain;
+    return selected ? rgb(value - 14, value + 15, value + 25)
+                    : rgb(value - 5, value, value + 8);
 }
 
-static uint16_t fader(int x, int y, int marker)
+static uint16_t fader(int x, int y, int marker, bool selected, uint16_t light)
 {
-    const int dy = y - marker;
+    const int v = y - marker;
     const int d = abs(x);
-    const uint16_t base = track(x, y);
-    if (d > 17 || dy < -8 || dy > 9) return base;
-    if (dy > 7 || (d == 17 && abs(dy) > 5)) return dim(base, 8);
-    if (d == 17 || dy == 7) return rgb(16, 20, 32);
-    if (dy == 0) return d > 14 ? rgb(167, 10, 22) : rgb(255, 43, 52);
-    if (abs(dy) == 1) return dy < 0 ? rgb(67, 2, 11) : rgb(255, 133, 129);
-    constexpr int profile[] = {255, 205, 143, 225, 175, 226, 190, 0, 0, 0,
-                               149, 115, 163, 99, 65, 36};
-    const int v = profile[dy + 8];
-    const uint16_t metal = rgb(v - 15, v - 5, min(255, v + 8));
-    return d >= 15 ? dim(metal, x > 0 ? 16 : 27) : metal;
+    const uint16_t base = track(x, y, marker, selected, light);
+    if (v < -10 || v > 11 || d > 21) return base;
+    if (v > 9 || d > 19) return dim(base, v > -8 && x > -20 ? 10 : 24);
+    if (d == 19 || v == 9) return rgb(5, 9, 15);
+    if (v == -10) return d < 17 ? white : base;
+    if (abs(v) <= 2 && d < 17)
+    {
+        if (v == 0 || v == -1) return d < 15 ? light : dim(light, 16);
+        return rgb(9, 15, 21);
+    }
+    // A curled lip and two grip ridges catch the light above and below the index.
+    constexpr int profile[] = {0, 213, 144, 105, 237, 177, 246, 202, 177, 171, 164,
+                               157, 151, 185, 138, 197, 118, 89, 49};
+    int intensity = profile[v + 10] - (x + 19) / 2;
+    if (d >= 17) intensity = x < 0 ? intensity + 6 : intensity / 2 + 10;
+    return rgb(intensity - 11, intensity, min(255, intensity + 11));
 }
 
 void drawEqBand(uint8_t i, uint8_t brightness)
 {
     if (i >= EQ_BAND_COUNT) return;
-    lastOverlayDraw = 0;
     const int cx = eqCenters[i];
     const bool selected = uiState == EQ_EDIT_MODE && selectedEqBand == i;
-    const bool cached = brightness == 255 && eqTrackCacheValid[i];
+    const bool full = brightness != 255 || !eqTrackCacheValid[i] ||
+                      selected != eqTrackCachedSelected[i];
+    if (!full && eqGain[i] == eqTrackCachedGain[i]) return;
+    lastOverlayDraw = 0;
     auto lit = [=](uint16_t c) { return shade(c, brightness); };
-    if (!cached || selected != eqTrackCachedSelected[i])
-    {
-        tft.drawRect(cx - 23, EQ_TOP - 3, 46, EQ_HEIGHT + 6,
-                     lit(selected ? rgb(166, 16, 39) : rgb(18, 24, 36)));
-        tft.drawRect(cx - 22, EQ_TOP - 2, 44, EQ_HEIGHT + 4,
-                     lit(selected ? rgb(255, 52, 69) : rgb(47, 58, 76)));
-        tft.drawRect(cx - 21, EQ_TOP - 1, 42, EQ_HEIGHT + 2,
-                     lit(selected ? rgb(255, 172, 171) : rgb(137, 156, 177)));
-        tft.fillRoundRect(cx - 22, 200, 44, 18, 4, lit(selected ? rgb(147, 15, 41) : panel));
-        tft.setTextDatum(MC_DATUM);
-        tft.setTextColor(lit(selected ? TFT_WHITE : silver));
-        tft.drawString(eqBandNames[i], cx, 209, 2);
-    }
+    const int marker = eqMarkerY(eqGain[i]);
+    const int old = eqMarkerY(eqTrackCachedGain[i]);
+    const uint16_t light = selected ? accent : gainColor(eqGain[i]);
 
-    if (!cached || eqGain[i] != eqTrackCachedGain[i])
+    // Repaint only the travel of the cap and the exposed portion of the rail.
+    const int top = full ? EQ_TOP : min(marker, old) - 10;
+    const int bottom = full ? EQ_END : max(marker, old) + 12;
+    paint(cx - 25, top, 51, bottom - top, [&](int x, int y) {
+        return lit(fader(x - cx, y, marker, selected, light));
+    });
+    if (full)
     {
-        const int marker = eqMarkerY(eqGain[i]);
-        const int old = eqMarkerY(eqTrackCachedGain[i]);
-        const int top = cached ? min(marker, old) - 8 : EQ_TOP;
-        const int bottom = cached ? max(marker, old) + 10 : EQ_TOP + EQ_HEIGHT;
-        paint(cx - 20, top, 40, bottom - top, [&](int x, int y) {
-            return lit(fader(x - cx, y, marker));
-        });
-        char gain[12];
-        snprintf(gain, sizeof(gain), "%+.0f", eqGain[i]);
-        tft.fillRect(cx - 20, 218, 40, 17, lit(panel));
-        tft.setTextDatum(MC_DATUM);
-        tft.setTextColor(lit(eqGain[i] > .05f ? rgb(255, 79, 88) : cyan));
-        tft.drawString(gain, cx, 226, 2);
+        const uint16_t strip = lit(selected ? accent : rgb(35, 44, 56));
+        tft.fillRect(cx - 25, 192, 51, 19, strip);
+        PanelText::draw(PanelText::label, eqBandNames[i], cx, 202,
+                        lit(selected ? panel : white), strip);
     }
+    const uint16_t well = lit(rgb(3, 7, 11));
+    tft.fillRect(cx - 25, 212, 51, 22, well);
+    char gain[12] = "0";
+    if (fabsf(eqGain[i]) >= .05f)
+        snprintf(gain, sizeof(gain), "%+.0f", eqGain[i]);
+    PanelText::draw(PanelText::title, gain, cx, 223, lit(gainColor(eqGain[i])), well);
 
     eqTrackCacheValid[i] = brightness == 255;
     eqTrackCachedGain[i] = eqGain[i];
@@ -207,7 +217,8 @@ void drawEqBand(uint8_t i, uint8_t brightness)
 
 void drawEqualizerFull(uint8_t brightness)
 {
-    tft.fillRect(5, 33, 310, 202, shade(panel, brightness));
+    const uint16_t bg = shade(panel, brightness);
+    tft.fillRect(5, 33, 310, 202, bg);
     drawScreenHeader(brightness);
     tft.startWrite();
     for (uint8_t i = 0; i < EQ_BAND_COUNT; ++i)
@@ -215,23 +226,18 @@ void drawEqualizerFull(uint8_t brightness)
         eqTrackCacheValid[i] = false;
         drawEqBand(i, brightness);
     }
-    tft.setTextDatum(MC_DATUM);
-    for (int db = -12; db <= 12; db += 3)
+    for (int x : {15, 305})
     {
-        const int y = eqMarkerY(db);
-        const uint16_t c = shade(db % 12 == 0 ? rgb(255, 69, 82) : silver, brightness);
-        tft.drawFastHLine(23, y, 2, c);
-        tft.drawFastHLine(295, y, 2, c);
-        if (db % 6) continue;
-        char label[5];
-        snprintf(label, sizeof(label), db > 0 ? "+%d" : "%d", db);
-        tft.setTextColor(shade(silver, brightness));
-        tft.drawString(label, 14, y, 1);
-        tft.drawString(label, 306, y, 1);
+        for (int db = -12; db <= 12; db += 3)
+        {
+            char label[13];
+            snprintf(label, sizeof(label), db > 0 ? "+%d" : "%d", db);
+            PanelText::draw(PanelText::scale, label, x, eqMarkerY(db),
+                            shade(db == 0 ? white : muted, brightness), bg);
+        }
+        PanelText::draw(PanelText::scale, "Hz", x, 202, shade(muted, brightness), bg);
+        PanelText::draw(PanelText::scale, "dB", x, 223, shade(muted, brightness), bg);
     }
-    tft.setTextColor(shade(rgb(146, 165, 184), brightness));
-    tft.drawString("Hz", 15, 209, 1);
-    tft.drawString("dB", 15, 226, 1);
     tft.endWrite();
 }
 
@@ -273,24 +279,17 @@ void fadeEqualizerOut()
 static void statusPlate(int y, const char* text, const char* second, uint8_t brightness)
 {
     const int h = second ? 52 : 34;
+    const uint16_t bg = shade(panel, brightness);
+    const uint16_t color = shade(second ? warm : accent, brightness);
     tft.startWrite();
-    tft.fillRoundRect(21, y + 2, 278, h, 8, TFT_BLACK);
-    tft.fillRoundRect(21, y, 278, h, 8, shade(rgb(102, 122, 147), brightness));
-    tft.fillRoundRect(22, y + 1, 276, h - 2, 7, shade(panel, brightness));
-    paint(29, y + h - 3, 262, 1, [=](int x, int) { return shade(rail(x), brightness); });
-    for (int i = 0; i < 3; ++i)
-    {
-        tft.drawFastVLine(34 + 4 * i, y + h / 2 - 3 - i * 2, 6 + i * 4, shade(cyan, brightness));
-        tft.drawFastVLine(285 - 4 * i, y + h / 2 - 3 - i * 2, 6 + i * 4, shade(pink, brightness));
-    }
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(shade(silver, brightness));
-    tft.drawString(text, 160, y + 16, 2);
+    tft.fillRoundRect(21, y + 2, 278, h, 5, TFT_BLACK);
+    tft.fillRoundRect(21, y, 278, h, 5, shade(rgb(105, 121, 139), brightness));
+    tft.fillRoundRect(22, y + 1, 276, h - 2, 4, bg);
+    for (int x : {31, 288})
+        tft.fillRect(x, y + 8, 2, h - 16, color);
+    PanelText::draw(PanelText::title, text, 160, y + 16, shade(white, brightness), bg);
     if (second)
-    {
-        tft.setTextColor(shade(cyan, brightness));
-        tft.drawString(second, 160, y + 35, 2);
-    }
+        PanelText::draw(PanelText::label, second, 160, y + 36, color, bg);
     tft.endWrite();
 }
 
@@ -488,37 +487,69 @@ static void screw(int x, int y)
     tft.drawLine(x - 2, y + 2, x + 2, y - 2, chrome(1));
 }
 
-// The red zone starts at the same zero-dB position as the moving hand.
-// Ticks follow the entire sweep, including the end stops.
+// Follow the exact needle sweep, using a fine line and one tick per dB.
+// No ink inside the needle restoration radius, even at the end stops.
+static uint16_t scaleInk(bool retro, int x, int y, uint16_t paper)
+{
+    const int v = y - (retro ? RETRO_PIVOT_Y : GAUGE_PIVOT_Y);
+    const int r = retro ? 68 : 76;
+    const int inner = (retro ? RETRO_NEEDLE_LENGTH : GAUGE_TIP_R) + 2;
+    const int d2 = x * x + v * v;
+    if (v >= 0 || d2 <= inner * inner || d2 >= (r + 3) * (r + 3)) return paper;
+
+    const float sweep = retro ? RETRO_LAST_ANGLE - RETRO_FIRST_ANGLE : GAUGE_SWEEP_DEG;
+    const float step = sweep * DEG_TO_RAD / (VU_DISPLAY_MAX_DB - VU_DISPLAY_MIN_DB);
+    const float db = atan2f(float(x), float(-v)) / step + (VU_DISPLAY_MAX_DB + VU_DISPLAY_MIN_DB) * .5f;
+    if (db < VU_DISPLAY_MIN_DB - .17f || db > VU_DISPLAY_MAX_DB + .17f) return paper;
+    const float distance = sqrtf(float(d2)) - r;
+    const int tick = lroundf(db);
+    const bool major = tick % 5 == 0 || tick == 6;
+    const bool hot = db >= -.08f;
+    const uint16_t ink = hot ? rgb(203, 35, 29) :
+                         retro ? rgb(68, 34, 12) : rgb(22, 38, 57);
+    const float arc = (hot ? 1.95f : 1.05f) - fabsf(distance - (hot ? .65f : 0.f));
+    const float mark = distance >= (major ? inner - r : -2.f) && distance < .5f
+        ? (major ? 1.5f : 1.05f) - fabsf(db - tick) * r * step : 0.f;
+    const int alpha = constrain(int(max(mark, arc) * 32), 0, 32);
+    return mix(paper, ink, alpha);
+}
+
 static void meterScale(bool retro, int cx)
 {
-    const int cy = retro ? RETRO_PIVOT_Y : GAUGE_PIVOT_Y;
-    const int r = retro ? 68 : 77;
-    const float start = retro ? RETRO_FIRST_ANGLE : GAUGE_START_DEG;
-    const float sweep = retro ? RETRO_LAST_ANGLE - start : GAUGE_SWEEP_DEG;
-    const uint16_t ink = retro ? rgb(66, 34, 14) : rgb(22, 38, 57);
-    const uint16_t hot = rgb(202, 25, 26);
-    for (int i = 0; i <= 168; ++i)
-    {
-        const float a = (start + sweep * i / 168) * DEG_TO_RAD;
-        const bool major = i % 40 == 0 || i == 168;
-        const bool overload = i >= 120;
-        const int inner = major ? r - (retro ? 6 : 4) : i % 8 == 0 ? r - 2 : r - int(overload);
-        const int outer = r + int(retro && overload);
-        for (int k = inner; k <= outer; ++k)
-            tft.drawPixel(cx + lroundf(cosf(a) * k), cy + lroundf(sinf(a) * k),
-                          overload ? hot : ink);
-    }
     constexpr const char* labels[] = {"-15", "-10", "-5", "0", "+6"};
-    constexpr int dx[] = {-53, -31, -3, 34, 54};
-    constexpr int dy[] = {-75, -84, -90, -84, -75};
-    tft.setTextDatum(MC_DATUM);
+    constexpr int dx[] = {-55, -36, -4, 36, 55};
+    constexpr int dy[] = {-69, -81, -89, -81, -69};
+    constexpr int retroY[] = {-63, -73, -80, -73, -63};
     for (int i = 0; i < 5; ++i)
     {
-        tft.setTextColor(i >= 3 ? hot : ink);
-        tft.drawString(labels[i], cx + (retro ? dx[i] * 9 / 10 : dx[i]),
-                       cy + dy[i] + (retro ? 11 : 0), 1);
+        const int x = cx + (retro ? dx[i] * 88 / 100 : dx[i]);
+        const int y = retro ? RETRO_PIVOT_Y + retroY[i] : GAUGE_PIVOT_Y + dy[i];
+        const uint16_t ink = i >= 3 ? rgb(196, 24, 21) :
+                             retro ? rgb(56, 28, 12) : panel;
+        PanelText::drawOn(PanelText::scale, labels[i], x, y, ink,
+                          [=](int u, int v) { return dialPaper(retro, u - cx, v); });
     }
+}
+
+static uint16_t channelColor(int channel)
+{
+    return channel == 0 ? accent : warm;
+}
+
+static void channelPlate(int cx, int y, int channel)
+{
+    tft.fillRoundRect(cx - 43, y - 9, 86, 19, 4, chrome(3));
+    tft.fillRoundRect(cx - 42, y - 9, 84, 18, 3, chrome(17));
+    tft.fillRoundRect(cx - 41, y - 8, 82, 16, 3, panel);
+    const uint16_t c = channelColor(channel);
+    for (int side : {-1, 1})
+    {
+        const int x = cx + side * 33;
+        tft.fillRect(x - 1, y - 5, 3, 10, dim(c, 9));
+        tft.drawFastVLine(x, y - 4, 8, c);
+    }
+    PanelText::draw(PanelText::label, channel ? "RIGHT" : "LEFT", cx, y + 1,
+                    white, panel, Align::Center, 1);
 }
 
 static uint16_t grille(int x, int y)
@@ -541,7 +572,7 @@ static void drawGaugeFace(uint8_t side)
         if (inset <= 4) return chrome(light);
         if (inset <= 6) return chrome(0);
         if (inset == 7) return chrome(16 - light / 2);
-        return spindle(false, u, y - GAUGE_PIVOT_Y, dialPaper(false, u, y));
+        return scaleInk(false, u, y, spindle(false, u, y - GAUGE_PIVOT_Y, dialPaper(false, u, y)));
     });
     meterScale(false, cx);
     // Stamped wings above a recessed enamel badge.
@@ -550,13 +581,11 @@ static void drawGaugeFace(uint8_t side)
         tft.drawFastHLine(cx - 49 + j * 6, 62 + j * 3, 28 - j * 6, chrome(12));
         tft.drawFastHLine(cx + 21, 62 + j * 3, 28 - j * 6, chrome(12));
     }
-    tft.fillRoundRect(cx - 16, 55, 33, 20, 4, chrome(1));
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(silver);
-    tft.drawString("VU", cx, 65, 2);
-    tft.setTextColor(chrome(3));
-    tft.drawString("dB", cx, 86, 1);
-    tft.drawString(side ? "RIGHT" : "LEFT", cx, 213, 2);
+    tft.fillRoundRect(cx - 17, 54, 35, 22, 3, panel);
+    PanelText::draw(PanelText::title, "VU", cx, 65, white, panel);
+    PanelText::drawOn(PanelText::scale, "dB", cx, 86, chrome(3),
+                      [=](int x, int y) { return dialPaper(false, x - cx, y); });
+    channelPlate(cx, 214, side);
     for (int k : {-1, 1})
     {
         screw(cx + k * 56, 55);
@@ -611,73 +640,6 @@ static void drawDualGauge()
 // RETRO VU — illuminated ivory meter pair with machined chrome cases.
 // These meters use the EXISTING stereo peak taps, no extra FFT.
 // ==================================================
-// Smooth, bold italic arcade lettering inspired by the reference logo.
-// 2-bit antialiased glyphs embedded in flash; no extra TFT fonts or SPI bitmap assets.
-static const uint8_t retroLabelLEFT[] PROGMEM = {
-    0x0B, 0xE0, 0x00, 0x3F, 0xFF, 0xE0, 0x7F, 0xFF, 0xC7, 0xFF, 0xFF, 0xF0, 0xFD, 0x00, 0x03, 0xFF,
-    0xFD, 0x0B, 0xFF, 0xFC, 0xBF, 0xFF, 0xFF, 0x0F, 0xC0, 0x00, 0x7F, 0x55, 0x40, 0xBE, 0x55, 0x45,
-    0x5F, 0xE5, 0x40, 0xFC, 0x00, 0x0B, 0xE0, 0x00, 0x0F, 0xC0, 0x00, 0x00, 0xFC, 0x00, 0x1F, 0x80,
-    0x00, 0xFE, 0x55, 0x00, 0xFE, 0x55, 0x00, 0x0F, 0xC0, 0x02, 0xF8, 0x00, 0x0F, 0xFF, 0xF4, 0x1F,
-    0xFF, 0xF0, 0x01, 0xFC, 0x00, 0x3F, 0x40, 0x00, 0xFF, 0xFF, 0x02, 0xFF, 0xFE, 0x00, 0x2F, 0x80,
-    0x03, 0xF0, 0x00, 0x1F, 0xC0, 0x00, 0x2F, 0x40, 0x00, 0x02, 0xF4, 0x00, 0x3F, 0x00, 0x02, 0xF8,
-    0x00, 0x03, 0xF0, 0x00, 0x00, 0x3F, 0x00, 0x07, 0xF5, 0x54, 0x3F, 0x95, 0x50, 0x3F, 0x00, 0x00,
-    0x03, 0xF0, 0x00, 0xBF, 0xFF, 0xC3, 0xFF, 0xFF, 0x07, 0xF0, 0x00, 0x00, 0x7F, 0x00, 0x0F, 0xFF,
-    0xFC, 0x3F, 0xFF, 0xE0, 0xBE, 0x00, 0x00, 0x0B, 0xE0, 0x00
-};
-static const uint8_t retroLabelRIGHT[] PROGMEM = {
-    0x07, 0xFF, 0x90, 0x01, 0xF8, 0x00, 0x6F, 0xF9, 0x00, 0xF8, 0x01, 0xF8, 0x7F, 0xFF, 0xFE, 0x0B,
-    0xFF, 0xF8, 0x02, 0xF8, 0x03, 0xFF, 0xFF, 0x41, 0xFC, 0x02, 0xF8, 0xFF, 0xFF, 0xFF, 0x0F, 0xE6,
-    0xFD, 0x03, 0xF4, 0x0F, 0xF5, 0x5B, 0x02, 0xF8, 0x02, 0xF4, 0xAA, 0xFF, 0xA9, 0x0F, 0xC0, 0xFD,
-    0x03, 0xF0, 0x3F, 0xC0, 0x00, 0x03, 0xF4, 0x03, 0xF4, 0x00, 0xFC, 0x00, 0x1F, 0xC0, 0xFC, 0x07,
-    0xF0, 0x7F, 0x00, 0x00, 0x03, 0xF0, 0x03, 0xF0, 0x00, 0xFC, 0x00, 0x1F, 0xD6, 0xF8, 0x07, 0xE0,
-    0xFE, 0x00, 0x54, 0x07, 0xFF, 0xFF, 0xF0, 0x01, 0xFC, 0x00, 0x2F, 0xFF, 0xE0, 0x0B, 0xE0, 0xFD,
-    0x03, 0xFF, 0x07, 0xFF, 0xFF, 0xE0, 0x02, 0xF8, 0x00, 0x3F, 0xFF, 0xD0, 0x0F, 0xD0, 0xFC, 0x07,
-    0xFE, 0x0B, 0xF6, 0x5F, 0xD0, 0x02, 0xF4, 0x00, 0x3F, 0x0B, 0xF0, 0x0F, 0xC0, 0xFD, 0x00, 0xBD,
-    0x0F, 0xD0, 0x0F, 0xD0, 0x03, 0xF4, 0x00, 0x7F, 0x03, 0xF4, 0x1F, 0xC0, 0xFE, 0x00, 0xBD, 0x0F,
-    0xC0, 0x0F, 0xC0, 0x03, 0xF0, 0x00, 0x7E, 0x02, 0xF8, 0x1F, 0x80, 0xBF, 0x95, 0xFC, 0x0F, 0xC0,
-    0x1F, 0xC0, 0x07, 0xF0, 0x00, 0xBE, 0x01, 0xFC, 0x2F, 0x80, 0x2F, 0xFF, 0xFC, 0x1F, 0xC0, 0x2F,
-    0x80, 0x0B, 0xE0, 0x00, 0xBD, 0x00, 0xFC, 0x2F, 0x40, 0x07, 0xFF, 0x90, 0x1F, 0x40, 0x2F, 0x40,
-    0x0B, 0xD0, 0x00
-};
-
-static void drawRetroPlateLabel(uint8_t ch, int cx)
-{
-    const uint8_t* const glyph = ch ? retroLabelRIGHT : retroLabelLEFT;
-    const int w = ch ? 60 : 46;
-    const int h = ch ? 13 : 12;
-    const int x0 = cx - w / 2;
-    const int y0 = 192 + (12 - h) / 2;
-
-    // Keep all pixels inside the steel nameplate, well below needle travel.
-    // Cool lower-right outline plus warm silver letterface, like an italic
-    // 1990s media-player logo but legible at 320x240.
-    const uint16_t shadow = tft.color565(35, 45, 63);
-    const uint16_t edge = tft.color565(79, 71, 91);
-    const uint16_t inkMid = tft.color565(220, 217, 228);
-    const uint16_t inkHigh = tft.color565(255, 253, 239);
-
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-        {
-            const int idx = y * w + x;
-            const uint8_t packed = pgm_read_byte(glyph + idx / 4);
-            const uint8_t a = (packed >> (6 - 2 * (idx % 4))) & 3;
-            if (a >= 2 && y0+y+1 <= 203)
-                tft.drawPixel(x0+x+1, y0+y+1, shadow);
-        }
-
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-        {
-            const int idx = y * w + x;
-            const uint8_t packed = pgm_read_byte(glyph + idx / 4);
-            const uint8_t a = (packed >> (6 - 2 * (idx % 4))) & 3;
-            if (a)
-                tft.drawPixel(x0+x, y0+y,
-                    a == 1 ? edge : (a == 2 ? inkMid : inkHigh));
-        }
-}
-
 static void drawRetroFace(uint8_t ch)
 {
     const int cx = ch ? 240 : 80;
@@ -685,7 +647,8 @@ static void drawRetroFace(uint8_t ch)
         const int u = x - cx, v = y - RETRO_CY;
         const int d = u * u + v * v;
         if (d > 75 * 75) return grille(x, y);
-        if (d <= 63 * 63) return spindle(true, u, y - RETRO_PIVOT_Y, dialPaper(true, u, y));
+        if (d <= 63 * 63)
+            return scaleInk(true, u, y, spindle(true, u, y - RETRO_PIVOT_Y, dialPaper(true, u, y)));
         // Alternating bands of polished brass, black gasket and spun chrome.
         const int glint = max(0, 20 - abs(u - v - 23) / 2);
         const int light = 16 - v / 6 + glint - abs(u + v + 8) / 8;
@@ -704,11 +667,7 @@ static void drawRetroFace(uint8_t ch)
         screw(cx + i * 53, RETRO_CY - 46);
         screw(cx + i * 53, RETRO_CY + 46);
     }
-    tft.fillRoundRect(cx - 46, 187, 92, 24, 5, chrome(0));
-    tft.fillRoundRect(cx - 44, 188, 88, 21, 4, chrome(18));
-    tft.fillRoundRect(cx - 43, 189, 86, 19, 3, chrome(3));
-    tft.drawFastHLine(cx - 39, 188, 78, silver);
-    drawRetroPlateLabel(ch, cx);
+    channelPlate(cx, 204, ch);
 }
 
 static void drawRetroVU()
@@ -773,14 +732,15 @@ static uint16_t scopeGlass(bool stereo, int x, int y)
     }
     const int cy = stereo ? (y < 137 ? 90 : 185) : 135;
     const int offset = abs(y - cy);
-    const int light = max(0, 7 - (u * u + 2 * v * v) / 4200);
-    const uint16_t phosphor = stereo ? rgb(31, 159, 192) : rgb(29, 152, 64);
+    const int light = max(0, 6 - (u * u + 2 * v * v) / 5100);
+    const uint16_t phosphor = stereo ? rgb(51, 142, 175) : rgb(48, 151, 92);
     int level = light + (y & 1);
-    if (u % 32 == 0 || offset % 20 == 0) level += 5;
-    if (u == 0 || offset == 0) level += 5;
-    if ((u % 8 == 0 && offset < 3) || (offset % 5 == 0 && u < 3)) level = 22;
-    if (stereo && (y == 136 || y == 137)) level = y == 136 ? 1 : 15;
-    uint16_t c = mix(stereo ? panel : rgb(0, 6, 6), phosphor, level);
+    if (u % 32 == 0 || offset % 20 == 0) level += 6;
+    if (u % 8 == 0 && offset % 5 == 0) level += 4;
+    if (u == 0 || offset == 0) level += 4;
+    if ((u % 8 == 0 && offset < 3) || (offset % 5 == 0 && u < 3)) level = 24;
+    if (stereo && (y == 136 || y == 137)) level = y == 136 ? 1 : 16;
+    uint16_t c = mix(stereo ? panel : rgb(2, 9, 11), phosphor, level);
     // Specular streak on the upper-left shoulder of the glass.
     const int shine = 95 - x / 5 - y;
     if (shine > 0) c = mix(c, silver, min(5, 1 + shine / 11));
@@ -804,7 +764,7 @@ static void scopeTrace(bool stereo, int ch, const int16_t* samples)
     const uint16_t core = mix(color, TFT_WHITE, 17);
     const int top = ch ? 139 : 44, bottom = stereo && !ch ? 134 : 227;
     const int16_t* old = scopePrevY[ch];
-    const int start = stereo ? 25 : 21;
+    const int start = 28;
     int x = start;
     for (int i = 1; i < SCOPE_POINTS; ++i)
     {
@@ -909,13 +869,12 @@ static void drawScope(bool stereo)
     if (!scopePrevValid)
     {
         paint(5, 33, 310, 202, [=](int x, int y) { return scopeGlass(stereo, x, y); });
-        if (stereo)
+        for (int ch = 0; ch < (stereo ? 2 : 1); ++ch)
         {
-            tft.setTextDatum(MC_DATUM);
-            tft.setTextColor(cyan, panel);
-            tft.drawString("L", 18, cy[0], 2);
-            tft.setTextColor(rgb(255, 167, 76), panel);
-            tft.drawString("R", 18, cy[1], 2);
+            const uint16_t ink = stereo ? channelColor(ch) : rgb(98, 243, 145);
+            const char* channel = stereo ? (ch ? "R" : "L") : "M";
+            tft.fillRoundRect(11, cy[ch] - 9, 16, 18, 3, ink);
+            PanelText::draw(PanelText::label, channel, 19, cy[ch] + 1, panel, ink);
         }
     }
     scopeTrace(stereo, 0, currentY[0]);

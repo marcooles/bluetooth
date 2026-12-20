@@ -13,11 +13,8 @@ constexpr unsigned long KEY0_DEBOUNCE_MS = 35;
 
 // ==================================================
 
-// EC11 adaptive detent decoder, derived from the user's serial traces.
-// Typical stopped states were AB=10 with 3 net quarter-steps and AB=11
-// with 0. Mechanical detents thus do not always end on a full 4-edge cycle.
-// We recognize full cycles immediately AND commit a 2-3 edge remainder after
-// the shaft has been electrically quiet. Alternating contact bounce cancels.
+// The measured EC11 rests at AB=10 or 11 (A high). Count full cycles in
+// the ISR. Only use the settle timer to finish a partial turn at rest.
 static constexpr uint32_t ENCODER_SETTLE_US = 45000UL;
 static constexpr int8_t ENCODER_EDGES_PER_CYCLE = 4;
 static constexpr int8_t ENCODER_MIN_REMAINDER = 2;
@@ -88,8 +85,6 @@ void IRAM_ATTR encoderISR()
 
 void updateEncoder()
 {
-    // Finalize a 2- or 3-edge mechanical detent once contacts settle.
-    // No prints or busy waits in the ISR. Counters copied atomically.
     int8_t step = 0;
 #if EC11_DEBUG
     int8_t settledRemainder = 0;
@@ -101,23 +96,25 @@ void updateEncoder()
     noInterrupts();
     // Sample time after masking edges so the ISR timestamp cannot be newer.
     const uint32_t nowUs = micros();
-    if (encoderAccumulator != 0 &&
+    // Slow turns can pause between any two edges. Keep a single edge so
+    // the next transition can complete the turn or cancel it as bounce.
+    // A low means mid-turn, even after 45 ms without another edge.
+    const bool atRest = (encoderState & 0b10) != 0;
+    const int8_t remainder = encoderAccumulator;
+    if (atRest && (remainder >= ENCODER_MIN_REMAINDER || remainder <= -ENCODER_MIN_REMAINDER) &&
         static_cast<uint32_t>(nowUs - encoderLastEdgeUs) >= ENCODER_SETTLE_US) {
 #if EC11_DEBUG
-        settledRemainder = encoderAccumulator;
+        settledRemainder = remainder;
         settledAB = encoderState;
         transitionsSeen = encoderTransitionCount;
         invalidSeen = encoderInvalidCount;
         committedRemainder = true;
 #endif
-        if (encoderAccumulator >= ENCODER_MIN_REMAINDER &&
-            encoderPendingSteps < 100) {
+        if (remainder > 0 && encoderPendingSteps < 100) {
             ++encoderPendingSteps;
-        } else if (encoderAccumulator <= -ENCODER_MIN_REMAINDER &&
-                   encoderPendingSteps > -100) {
+        } else if (remainder < 0 && encoderPendingSteps > -100) {
             --encoderPendingSteps;
         }
-        // A single leftover edge is electrical wobble, not a detent.
         encoderAccumulator = 0;
     }
     if (encoderPendingSteps > 0) {

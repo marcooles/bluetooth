@@ -132,4 +132,4 @@ NVS normally survives a routine firmware upload, **but not full flash erase** or
 - `VisualMode.h` controls display sequence; keep its enum, `MODE_COUNT`, and `visualModeNames[]` aligned.
 - The RGB565 splash byte order is handled locally in `SplashScreen.h`; do not change global TFT color settings to compensate for the splash image.
 
-*README updated 22 October 2026.*
+*README updated on 20th of December 2026.*

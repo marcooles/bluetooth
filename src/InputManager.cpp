@@ -90,7 +90,6 @@ void updateEncoder()
 {
     // Finalize a 2- or 3-edge mechanical detent once contacts settle.
     // No prints or busy waits in the ISR. Counters copied atomically.
-    const uint32_t nowUs = micros();
     int8_t step = 0;
 #if EC11_DEBUG
     int8_t settledRemainder = 0;
@@ -100,6 +99,8 @@ void updateEncoder()
     bool committedRemainder = false;
 #endif
     noInterrupts();
+    // Sample time after masking edges so the ISR timestamp cannot be newer.
+    const uint32_t nowUs = micros();
     if (encoderAccumulator != 0 &&
         static_cast<uint32_t>(nowUs - encoderLastEdgeUs) >= ENCODER_SETTLE_US) {
 #if EC11_DEBUG

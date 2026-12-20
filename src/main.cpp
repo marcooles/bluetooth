@@ -52,13 +52,14 @@ void loop()
     // FIRST / NEXT AUDIO FRAME
     // ----------------------------------------------
 
-    if (fftReady)
+    if (fftFrame.load() == FFTFrame::Ready)
     {
+        const uint32_t lastSignal = lastAudioSignalMs.load();
         if (
             waitingForAudio &&
             btConnected &&
-            lastAudioSignalMs > 0 &&
-            (millis() - lastAudioSignalMs) < 250
+            lastSignal > 0 &&
+            (millis() - lastSignal) < 250
         )
         {
             enterRunningScreen();
@@ -72,7 +73,15 @@ void loop()
         // FFT
         // ------------------------------------------
 
-        processFFT();
+        // Preserve the audio-frame refresh trigger for meters and scopes.
+        // Only spectrum modes consume the transformed samples.
+        if (signalScreenState == SCREEN_RUNNING &&
+            visualMode != EQUALIZER && visualMode != DUAL_GAUGE &&
+            visualMode != RETRO_VU && visualMode != SCOPE_CRT &&
+            visualMode != SCOPE_STEREO)
+        {
+            processFFT();
+        }
 
         if (
             signalScreenState == SCREEN_RUNNING &&
@@ -82,7 +91,7 @@ void loop()
             drawSpectrum();
         }
 
-        fftReady = false;
+        fftFrame.store(FFTFrame::Capturing);
     }
 
     // ----------------------------------------------

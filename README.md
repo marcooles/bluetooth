@@ -98,7 +98,7 @@ The visualizations are driven from audio data but are **not** in the time-critic
 
 1. Open the project in **VS Code with PlatformIO** (`board = esp32dev`, Arduino framework).
 2. Use the existing `platformio.ini` and project library versions (including **TFT_eSPI**, **ESP32-A2DP**, and **arduinoFFT**).
-3. Configure TFT_eSPI for ST7789, 240 × 320, the listed SPI pins, and **BGR** order as required by the display setup.
+3. Build with `pio run -e esp32dev`. The project configures TFT_eSPI in `platformio.ini` for the ST7789 (240 × 320, BGR, 27 MHz) using the pins listed above. Leave the library's `User_Setup.h` unchanged.
 4. The splash artwork increases firmware size. On a standard **4 MB ESP32** with USB flashing, this project uses the larger `no_ota` app partition:
 
    ```ini

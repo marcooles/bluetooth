@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <atomic>
 #include "VisualMode.h"
 
 enum UiState { PLAYBACK_MODE, EQ_EDIT_MODE };
@@ -10,10 +11,10 @@ extern UiState uiState;
 extern uint8_t selectedEqBand;
 extern SignalScreenState signalScreenState;
 extern bool waitingForAudio;
-extern volatile bool btConnected;
-extern volatile bool btConnectionChanged;
-extern volatile uint32_t lastAudioSignalMs;
-extern volatile bool audioProcessingEnabled;
+extern std::atomic<bool> btConnected;
+extern std::atomic<bool> btConnectionChanged;
+extern std::atomic<uint32_t> lastAudioSignalMs;
+extern std::atomic<bool> audioProcessingEnabled;
 
 constexpr float AUDIO_SILENCE_THRESHOLD = 0.0020f;
 constexpr unsigned long AUDIO_SIGNAL_TIMEOUT_MS = 2000;

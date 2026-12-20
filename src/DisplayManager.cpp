@@ -6,7 +6,7 @@
 
 TFT_eSPI tft;
 
-const char* visualModeNames[MODE_COUNT] =
+const char* const visualModeNames[] =
 {
     "Classic LED",
     "Neon Dynamic",
@@ -26,6 +26,8 @@ const char* visualModeNames[MODE_COUNT] =
     "Scope Stereo",
     "Equalizer"
 };
+static_assert(sizeof(visualModeNames) / sizeof(visualModeNames[0]) == MODE_COUNT,
+              "Each visual mode needs a display name");
 
 // ==================================================
 

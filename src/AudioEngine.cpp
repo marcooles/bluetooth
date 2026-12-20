@@ -204,7 +204,17 @@ void audioCallback(
 
             eqPreampBank[bank];
 
-        double visualEnergy = 0.0;
+        float visualEnergy = 0.0f;
+
+        // Check ownership once per chunk. Only the callback changes fftIndex.
+        static uint16_t fftIndex = 0;
+        FFTFrame frame = fftFrame.load();
+        if (frame == FFTFrame::Reset)
+        {
+            fftIndex = 0;
+            fftFrame.store(FFTFrame::Capturing);
+        }
+        bool capturing = frame != FFTFrame::Ready;
 
         for (size_t i = 0;
 
@@ -424,7 +434,7 @@ void audioCallback(
             // Stereo-linked RMS for visual AGC, before any display scaling.
             const float normL = outL * (1.0f / 32768.0f);
             const float normR = outR * (1.0f / 32768.0f);
-            visualEnergy += 0.5 * (double(normL) * normL + double(normR) * normR);
+            visualEnergy += 0.5f * (normL * normL + normR * normR);
 
 
             // Non-blocking post-DSP oscilloscope tap, ~5.5 kframes/s.
@@ -451,34 +461,19 @@ void audioCallback(
 
 
             // FFT always follows what is actually sent to the DAC.
-            if (!fftReady)
-
+            if (capturing)
             {
-
-                vReal[fftIndex] =
-                    (static_cast<double>(meterL) +
-                     static_cast<double>(meterR)) * 0.5;
-
-                vImag[fftIndex] =
-
-                    0.0;
-
-                fftIndex = fftIndex + 1;
-
-                if (fftIndex >=
-
-                    FFT_SIZE)
-
+                vReal[fftIndex] = (static_cast<float>(meterL) + meterR) * 0.5f;
+                vImag[fftIndex] = 0.0;
+                if (++fftIndex == FFT_SIZE)
                 {
-
                     fftIndex = 0;
-
-                    fftReady = true;
-
+                    capturing = false;
+                    // A reset requested during this chunk wins over publication.
+                    FFTFrame expected = FFTFrame::Capturing;
+                    fftFrame.compare_exchange_strong(expected, FFTFrame::Ready);
                 }
-
             }
-
         }
 
         // Shared stereo RMS reference. Update only once per PCM chunk.
@@ -486,7 +481,7 @@ void audioCallback(
         // real music contains pauses and near-zero crossings.
         const float frames = count * 0.5f;
         const float chunkMs = frames * (1000.0f / SAMPLE_RATE);
-        const float chunkRms = sqrtf(static_cast<float>(visualEnergy / frames));
+        const float chunkRms = sqrtf(visualEnergy / frames);
         if (chunkRms >= VISUAL_MIN_INPUT_RMS)
         {
             visualQuietMs = 0.0f;

@@ -28,9 +28,7 @@ ArduinoFFT<double> FFT(
 
 );
 
-volatile uint16_t fftIndex = 0;
-
-volatile bool fftReady = false;
+std::atomic<FFTFrame> fftFrame{FFTFrame::Capturing};
 
 // ==================================================
 
@@ -62,87 +60,20 @@ constexpr float DISPLAY_BAND_GAIN[BAND_COUNT] =
 // pinned to 100%. This affects only the shared visual scale.
 constexpr float DISPLAY_HEADROOM = 1.12f;
 
-// RTA-oriented 16-band division for FFT_SIZE=1024 / 44.1 kHz.
-// One FFT bin is about 43.07 Hz.
-const float rtaBandEdges[BAND_COUNT + 1] =
-{
-    43.07f,
-    86.13f,
-    129.20f,
-    172.27f,
-    258.40f,
-    344.53f,
-    473.73f,
-    689.06f,
-    990.53f,
-    1421.19f,
-    2024.12f,
-    2842.38f,
-    4005.18f,
-    5684.77f,
-    8053.42f,
-    11369.53f,
-    22050.0f
+// Nearest bins to the original rounded Hz boundaries. Each range is
+// half-open, covering bins 1..511 exactly once (exclude DC and Nyquist).
+static_assert(FFT_SIZE == 1024 && SAMPLE_RATE == 44100.0f && BAND_COUNT == 16,
+              "Review RTA bin edges for the new FFT configuration");
+constexpr uint16_t rtaBinEdges[BAND_COUNT + 1] = {
+    1, 2, 3, 4, 6, 8, 11, 16, 23, 33, 47, 66, 93, 132, 187, 264, 512
 };
-
-// ==================================================
-
-// FFT
-
-// ==================================================
 
 void calculateRTABands()
 {
-    constexpr float BIN_WIDTH =
-        SAMPLE_RATE / FFT_SIZE;
-
-    for (uint8_t band = 0;
-         band < BAND_COUNT;
-         band++)
+    for (uint8_t band = 0; band < BAND_COUNT; ++band)
     {
-        // Half-open interval [startBin, endBinExclusive)
-        // prevents neighbouring bands from sharing the same FFT bin.
-        uint16_t startBin =
-            static_cast<uint16_t>(
-                ceilf(
-                    rtaBandEdges[band] /
-                    BIN_WIDTH
-                )
-            );
-
-        uint16_t endBinExclusive =
-            static_cast<uint16_t>(
-                ceilf(
-                    rtaBandEdges[band + 1] /
-                    BIN_WIDTH
-                )
-            );
-
-        if (startBin < 1)
-        {
-            startBin = 1;
-        }
-
-        if (endBinExclusive >
-            FFT_SIZE / 2)
-        {
-            endBinExclusive =
-                FFT_SIZE / 2;
-        }
-
-        if (endBinExclusive <=
-            startBin)
-        {
-            endBinExclusive =
-                startBin + 1;
-        }
-
-        if (endBinExclusive >
-            FFT_SIZE / 2)
-        {
-            endBinExclusive =
-                FFT_SIZE / 2;
-        }
+        const uint16_t startBin = rtaBinEdges[band];
+        const uint16_t endBinExclusive = rtaBinEdges[band + 1];
 
         double sumSquares = 0.0;
         uint16_t binCount = 0;

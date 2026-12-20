@@ -41,21 +41,9 @@ void changeVisualMode(
             return;
         }
 
-        eqGain[selectedEqBand] +=
-
-            direction;
-
-        eqGain[selectedEqBand] =
-
-            constrain(
-
-                eqGain[selectedEqBand],
-
-                -12.0f,
-
-                12.0f
-
-            );
+        const float gain = constrain(eqGain[selectedEqBand] + direction, -12.0f, 12.0f);
+        if (gain == eqGain[selectedEqBand]) return;
+        eqGain[selectedEqBand] = gain;
 
         updateEQCoefficients();
         scheduleEQSave();
@@ -363,8 +351,7 @@ void enterWaitingBluetoothScreen()
 
     signalScreenState = SCREEN_WAITING_BT;
     waitingForAudio = true;
-    fftReady = false;
-    fftIndex = 0;
+    fftFrame.store(FFTFrame::Reset);
 }
 void enterWaitingAudioScreen()
 {
@@ -383,8 +370,7 @@ void enterWaitingAudioScreen()
 
     signalScreenState = SCREEN_WAITING_AUDIO;
     waitingForAudio = true;
-    fftReady = false;
-    fftIndex = 0;
+    fftFrame.store(FFTFrame::Reset);
 }
 void enterRunningScreen()
 {
@@ -416,10 +402,9 @@ void enterRunningScreen()
 }
 void updateSignalScreenState()
 {
-    if (btConnectionChanged)
+    if (btConnectionChanged.exchange(false))
     {
         bool connected = btConnected;
-        btConnectionChanged = false;
 
         if (connected)
         {
@@ -433,10 +418,11 @@ void updateSignalScreenState()
         }
     }
 
+    const uint32_t lastSignal = lastAudioSignalMs.load();
     if (
         signalScreenState == SCREEN_RUNNING &&
         btConnected &&
-        (millis() - lastAudioSignalMs) >
+        (millis() - lastSignal) >
             AUDIO_SIGNAL_TIMEOUT_MS
     )
     {

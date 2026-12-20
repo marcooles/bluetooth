@@ -1,19 +1,19 @@
 #pragma once
 
 #include <Arduino.h>
+#include <atomic>
 #include "VisualMode.h"
 
 constexpr uint16_t FFT_SIZE = 1024;
 constexpr uint8_t BAND_COUNT = 16;
 constexpr uint8_t BAND12_COUNT = 12;
 
-// Double-buffering/real-time synchronization is unchanged in this refactor.
-// audioCallback writes vReal/vImag; loop processes when fftReady is set.
+// Single FFT buffer. The callback owns the write index. The loop can
+// discard a partial frame without modifying the index during capture.
+enum class FFTFrame : uint32_t { Capturing, Ready, Reset };
+extern std::atomic<FFTFrame> fftFrame;
 extern double vReal[FFT_SIZE];
 extern double vImag[FFT_SIZE];
-extern volatile uint16_t fftIndex;
-extern volatile bool fftReady;
-
 extern float bands[BAND_COUNT];
 extern float smoothedBands[BAND_COUNT];
 extern float autoPeak;

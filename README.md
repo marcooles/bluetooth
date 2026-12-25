@@ -36,7 +36,7 @@ The receiver starts in **Neon Dynamic**. The screen follows the same audio sent 
 
 Frequencies increase from left to right. Each column shows a range of frequencies. The number below it gives a representative frequency in Hz, so **1.7k** means **1,700 Hz**. The five numbers in cyan match the equalizer controls. Views with 12 columns combine some of the ranges shown separately in the 16-column views.
 
-[![Preview of the 10 spectrum views, Dual Gauge, two oscilloscopes, equalizer and Bluetooth waiting screen](./preview_visualizations.png)](./preview_visualizations.png)
+[![All 14 display modes including 10 spectrum views, Dual Gauge, two oscilloscopes and the equalizer](./preview_visualizations.png)](./preview_visualizations.png)
 
 ## For builders
 

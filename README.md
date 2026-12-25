@@ -28,7 +28,7 @@ pio run -e esp32dev
 pio run -e esp32dev -t upload
 ```
 
-Pair your phone with **Marocco's BT Audio Receiver** and start playback. The display switches from the waiting screen to the selected visualization when it detects audio.
+After the [startup splash screen](./preview_320x240.png), pair your phone with **Marocco's BT Audio Receiver** and start playback. The display switches from the waiting screen to the selected visualization when it detects audio.
 
 ## Controls
 

@@ -244,38 +244,6 @@ void drawEqualizerFull(uint8_t brightness)
 constexpr uint8_t SCREEN_FADE_STEPS = 2;
 constexpr uint16_t SCREEN_FADE_STEP_MS = 15;
 
-void fadeEqualizerIn()
-{
-    for (uint8_t step = 0;
-         step <= SCREEN_FADE_STEPS;
-         step++)
-    {
-        uint8_t brightness =
-            (uint16_t(step) * 255) /
-            SCREEN_FADE_STEPS;
-
-        drawEqualizerFull(brightness);
-        delay(SCREEN_FADE_STEP_MS);
-    }
-}
-
-void fadeEqualizerOut()
-{
-    for (int step = SCREEN_FADE_STEPS;
-         step >= 0;
-         step--)
-    {
-        uint8_t brightness =
-            (uint16_t(step) * 255) /
-            SCREEN_FADE_STEPS;
-
-        drawEqualizerFull(brightness);
-        delay(SCREEN_FADE_STEP_MS);
-    }
-
-    tft.fillScreen(TFT_BLACK);
-}
-
 static void statusPlate(int y, const char* text, const char* second, uint8_t brightness)
 {
     const int h = second ? 52 : 34;
@@ -301,11 +269,6 @@ void showOverlayTwoLines(const char* line1, const char* line2)
     lastOverlayDraw = 0;
 }
 
-void showOverlay(const char* text)
-{
-    showOverlayTwoLines(text, nullptr);
-}
-
 void drawOverlay()
 {
     if (!overlayText) return;
@@ -324,12 +287,6 @@ void drawOverlay()
         return;
     lastOverlayDraw = now;
     statusPlate(overlayTextLine2 ? 108 : 117, overlayText, overlayTextLine2, 255);
-}
-
-void showVisualModeOverlay()
-{
-    // Kept for compatibility. Screen titles now live in the fixed header.
-    drawScreenHeader();
 }
 
 // Reset on entry so the first frame includes the complete face or graticule.

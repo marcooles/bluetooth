@@ -6,3 +6,7 @@
 .vscode/launch.json
 .vscode/ipch
 compile_commands.json
+
+# Operating system files
+.DS_Store
+Thumbs.db

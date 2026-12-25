@@ -13,7 +13,7 @@ Play music from your phone through powered speakers or a stereo system, even if 
 
 | To do this | Use this control |
 | --- | --- |
-| Change the display | Turn the knob while connected to browse **17 modes**. Use your phone or amplifier for volume. |
+| Change the display | Turn the knob while connected to browse **14 modes**. Use your phone or amplifier for volume. |
 | Adjust the sound | Select **Equalizer** with sound processing (DSP) on. Press the knob to select the first band, then turn it to boost or cut that band. |
 | Move to the next band | Press the knob again. One more press after the last band finishes editing. |
 | Compare with the original sound | Press **KEY0** to switch the equalizer and peak limiter off together. This also ends editing. Press again to switch them back on. |
@@ -32,9 +32,11 @@ The receiver saves your settings **3 seconds after the last adjustment** and res
 
 ## What the display shows
 
-The screen follows the same audio sent to the DAC. The 12 spectrum views show which frequencies are strongest, the two stereo meters show left and right levels, and the two oscilloscopes trace the sound waves over time. The 17th view is the equalizer. The graphs scale automatically without changing playback volume.
+The receiver starts in **Neon Dynamic**. The screen follows the same audio sent to the DAC. The 10 spectrum views show which frequencies are strongest, the Dual Gauge meter shows left and right levels, and the two oscilloscopes trace the sound waves over time. The 14th view is the equalizer. The graphs scale automatically without changing playback volume.
 
-[![Preview of the 12 spectrum views, two stereo meters, two oscilloscopes, equalizer and Bluetooth waiting screen](./preview_visualizations.png)](./preview_visualizations.png)
+Frequencies increase from left to right. Each column shows a range of frequencies. The number below it gives a representative frequency in Hz, so **1.7k** means **1,700 Hz**. The five numbers in cyan match the equalizer controls. Views with 12 columns combine some of the ranges shown separately in the 16-column views.
+
+[![Preview of the 10 spectrum views, Dual Gauge, two oscilloscopes, equalizer and Bluetooth waiting screen](./preview_visualizations.png)](./preview_visualizations.png)
 
 ## For builders
 

@@ -11,20 +11,17 @@ TFT_eSPI tft;
 
 const char* const visualModeNames[] =
 {
-    "CLASSIC LED",
     "NEON DYNAMIC",
     "CENTER BARS",
     "MIRROR LED",
     "PEAK HOLD",
     "RAINBOW LED",
-    "RETRO GREEN",
     "VERTICAL RAINBOW",
     "COLOR WAVE",
     "PIXEL MATRIX",
     "WINAMP CLASSIC",
     "WINAMP FIRE",
     "DUAL GAUGE",
-    "RETRO VU",
     "SCOPE CRT",
     "SCOPE STEREO",
     "EQUALIZER"
@@ -199,12 +196,12 @@ void drawEqBand(uint8_t i, uint8_t brightness)
     if (full)
     {
         const uint16_t strip = lit(selected ? accent : rgb(35, 44, 56));
-        tft.fillRect(cx - 25, 192, 51, 19, strip);
+        tft.fillRect(cx - 25, 191, 51, 23, strip);
         PanelText::draw(PanelText::label, eqBandNames[i], cx, 202,
                         lit(selected ? panel : white), strip);
     }
     const uint16_t well = lit(rgb(3, 7, 11));
-    tft.fillRect(cx - 25, 212, 51, 22, well);
+    tft.fillRect(cx - 25, 214, 51, 20, well);
     char gain[12] = "0";
     if (fabsf(eqGain[i]) >= .05f)
         snprintf(gain, sizeof(gain), "%+.0f", eqGain[i]);
@@ -291,10 +288,6 @@ static bool gaugeFaceReady = false;
 static float gaugeLevel[2] = {0.0f, 0.0f};
 static float gaugeDrawnAngle[2] = {-999.0f, -999.0f};
 static uint32_t gaugeLastUpdate = 0;
-static bool retroFaceReady = false;
-static float retroLevel[2] = {0.0f, 0.0f};
-static float retroAngle[2] = {-999.0f, -999.0f};
-static uint32_t retroLastUpdate = 0;
 static constexpr int SCOPE_POINTS = 160;
 static int16_t scopePrevY[2][SCOPE_POINTS] = {};
 static bool scopePrevValid = false;
@@ -305,10 +298,7 @@ void resetVisualState()
     scopePrevValid = false;
     scopeLastFrame = 0;
     gaugeFaceReady = false;
-    retroFaceReady = false;
     SpectrumDisplay::reset();
-    retroLevel[0] = retroLevel[1] = 0.0f;
-    retroAngle[0] = retroAngle[1] = -999.0f;
     gaugeLevel[0] = gaugeLevel[1] = 0.0f;
     gaugeDrawnAngle[0] = gaugeDrawnAngle[1] = -999.0f;
 
@@ -317,7 +307,7 @@ void resetVisualState()
     autoPeak = 1.0f;
 }
 
-// Shared visual calibration and ballistics for BOTH analog stereo meters.
+// Shared visual calibration and ballistics for the stereo meter.
 // These values refer to display-calibrated dBFS peak levels, not acoustic SPL.
 static constexpr float VU_DISPLAY_MIN_DB = -15.0f;
 static constexpr float VU_DISPLAY_MAX_DB =   6.0f;
@@ -344,56 +334,40 @@ static constexpr int GAUGE_TIP_R = 70;  // preserve margin including 3D shadow a
 static constexpr float GAUGE_START_DEG = 210.0f;
 static constexpr float GAUGE_SWEEP_DEG = 120.0f;  // inset at right scale endpoint
 static constexpr uint16_t GAUGE_REFRESH_MS = 33; // ~30 FPS; reduce TFT load
-// Shared trim: VU_DISPLAY_TRIM_DB applies to both meters.
-
-static constexpr int RETRO_CY = 126;
-static constexpr int RETRO_PIVOT_Y = 168;
-static constexpr int RETRO_NEEDLE_LENGTH = 57;
-static constexpr float RETRO_FIRST_ANGLE = 208.0f;
-static constexpr float RETRO_LAST_ANGLE = 332.0f;
-static constexpr uint32_t RETRO_REFRESH_MS = 33;
+// Shared trim: VU_DISPLAY_TRIM_DB applies to both channels.
 
 static uint16_t chrome(int light)
 {
     return mix(rgb(29, 34, 45), rgb(252, 254, 255), constrain(light, 0, 32));
 }
 
-static uint16_t dialPaper(bool retro, int x, int y)
+static uint16_t dialPaper(int x, int y)
 {
-    const int v = y - RETRO_CY;
-    if (retro)
-    {
-        const int edge = (x * x + v * v) / 200;
-        const int glow = max(0, 16 - ((v + 46) * (v + 46) + 2 * x * x) / 100);
-        const int reflection = (v < -x / 3 - 22) ? 4 : 0;
-        return mix(rgb(255, 242, 189), rgb(170, 81, 5),
-                   max(0, edge + v / 9 - glow - reflection));
-    }
     const int edge = max(0, abs(x) - 54) + max(0, abs(y - 134) - 76);
     const int glare = (y < 109 - x / 3) ? 0 : 4;
     return mix(rgb(251, 253, 255), rgb(111, 133, 158),
                min(32, edge + glare + (y - 44) / 27));
 }
 
-static uint16_t spindle(bool retro, int u, int v, uint16_t paper)
+static uint16_t spindle(int u, int v, uint16_t paper)
 {
-    const int r = retro ? 9 : 11;
+    const int r = 11;
     const int d = u * u + v * v;
     if (d > r * r)
         return (u - 2) * (u - 2) + (v - 3) * (v - 3) <= r * r ? dim(paper, 19) : paper;
     if (d > (r - 1) * (r - 1)) return chrome(1);
     if (d > (r - 3) * (r - 3)) return chrome(23 - u - v);
     if (d > (r - 4) * (r - 4)) return chrome(2);
-    return chrome((retro ? 4 : 14) + max(0, 16 - 4 * abs(u + v + 5)) - v);
+    return chrome(14 + max(0, 16 - 4 * abs(u + v + 5)) - v);
 }
 
 // Red lacquer, a tapered highlight and a soft offset shadow. Restrict each
 // scanline to the unprinted part of the dial and resample the exact paper
 // beneath the old hand, including the lamp gradient and glass reflection.
-static void needle(bool retro, int cx, float angle, bool erase)
+static void needle(int cx, float angle, bool erase)
 {
-    const int cy = retro ? RETRO_PIVOT_Y : GAUGE_PIVOT_Y;
-    const int length = retro ? RETRO_NEEDLE_LENGTH : GAUGE_TIP_R;
+    const int cy = GAUGE_PIVOT_Y;
+    const int length = GAUGE_TIP_R;
     const float a = angle * DEG_TO_RAD;
     const float ux = cosf(a), uy = sinf(a);
     const int radius = length + 2;
@@ -410,11 +384,11 @@ static void needle(bool retro, int cx, float angle, bool erase)
         if (right < left) continue;
         paint(cx + left, cy + v, right - left + 1, 1, [&](int x, int y) {
             const int u = x - cx;
-            uint16_t c = dialPaper(retro, u, y);
+            uint16_t c = dialPaper(u, y);
             if (v >= -11)
             {
-                c = spindle(retro, u, v, c);
-                if (u * u + v * v <= (retro ? 81 : 121)) return c;
+                c = spindle(u, v, c);
+                if (u * u + v * v <= 121) return c;
             }
             if (erase) return c;
             const float along = u * ux + v * uy;
@@ -444,15 +418,15 @@ static void screw(int x, int y)
 
 // Follow the exact needle sweep, using a fine line and one tick per dB.
 // No ink inside the needle restoration radius, even at the end stops.
-static uint16_t scaleInk(bool retro, int x, int y, uint16_t paper)
+static uint16_t scaleInk(int x, int y, uint16_t paper)
 {
-    const int v = y - (retro ? RETRO_PIVOT_Y : GAUGE_PIVOT_Y);
-    const int r = retro ? 68 : 76;
-    const int inner = (retro ? RETRO_NEEDLE_LENGTH : GAUGE_TIP_R) + 2;
+    const int v = y - GAUGE_PIVOT_Y;
+    const int r = 76;
+    const int inner = GAUGE_TIP_R + 2;
     const int d2 = x * x + v * v;
     if (v >= 0 || d2 <= inner * inner || d2 >= (r + 3) * (r + 3)) return paper;
 
-    const float sweep = retro ? RETRO_LAST_ANGLE - RETRO_FIRST_ANGLE : GAUGE_SWEEP_DEG;
+    const float sweep = GAUGE_SWEEP_DEG;
     const float step = sweep * DEG_TO_RAD / (VU_DISPLAY_MAX_DB - VU_DISPLAY_MIN_DB);
     const float db = atan2f(float(x), float(-v)) / step + (VU_DISPLAY_MAX_DB + VU_DISPLAY_MIN_DB) * .5f;
     if (db < VU_DISPLAY_MIN_DB - .17f || db > VU_DISPLAY_MAX_DB + .17f) return paper;
@@ -461,7 +435,7 @@ static uint16_t scaleInk(bool retro, int x, int y, uint16_t paper)
     const bool major = tick % 5 == 0 || tick == 6;
     const bool hot = db >= -.08f;
     const uint16_t ink = hot ? rgb(203, 35, 29) :
-                         retro ? rgb(68, 34, 12) : rgb(22, 38, 57);
+                         rgb(22, 38, 57);
     const float arc = (hot ? 1.95f : 1.05f) - fabsf(distance - (hot ? .65f : 0.f));
     const float mark = distance >= (major ? inner - r : -2.f) && distance < .5f
         ? (major ? 1.5f : 1.05f) - fabsf(db - tick) * r * step : 0.f;
@@ -469,20 +443,19 @@ static uint16_t scaleInk(bool retro, int x, int y, uint16_t paper)
     return mix(paper, ink, alpha);
 }
 
-static void meterScale(bool retro, int cx)
+static void meterScale(int cx)
 {
     constexpr const char* labels[] = {"-15", "-10", "-5", "0", "+6"};
     constexpr int dx[] = {-55, -36, -4, 36, 55};
     constexpr int dy[] = {-69, -81, -89, -81, -69};
-    constexpr int retroY[] = {-63, -73, -80, -73, -63};
     for (int i = 0; i < 5; ++i)
     {
-        const int x = cx + (retro ? dx[i] * 88 / 100 : dx[i]);
-        const int y = retro ? RETRO_PIVOT_Y + retroY[i] : GAUGE_PIVOT_Y + dy[i];
+        const int x = cx + dx[i];
+        const int y = GAUGE_PIVOT_Y + dy[i];
         const uint16_t ink = i >= 3 ? rgb(196, 24, 21) :
-                             retro ? rgb(56, 28, 12) : panel;
+                             panel;
         PanelText::drawOn(PanelText::scale, labels[i], x, y, ink,
-                          [=](int u, int v) { return dialPaper(retro, u - cx, v); });
+                          [=](int u, int v) { return dialPaper(u - cx, v); });
     }
 }
 
@@ -527,9 +500,9 @@ static void drawGaugeFace(uint8_t side)
         if (inset <= 4) return chrome(light);
         if (inset <= 6) return chrome(0);
         if (inset == 7) return chrome(16 - light / 2);
-        return scaleInk(false, u, y, spindle(false, u, y - GAUGE_PIVOT_Y, dialPaper(false, u, y)));
+        return scaleInk(u, y, spindle(u, y - GAUGE_PIVOT_Y, dialPaper(u, y)));
     });
-    meterScale(false, cx);
+    meterScale(cx);
     // Stamped wings above a recessed enamel badge.
     for (int j = 0; j < 3; ++j)
     {
@@ -539,7 +512,7 @@ static void drawGaugeFace(uint8_t side)
     tft.fillRoundRect(cx - 17, 54, 35, 22, 3, panel);
     PanelText::draw(PanelText::title, "VU", cx, 65, white, panel);
     PanelText::drawOn(PanelText::scale, "dB", cx, 86, chrome(3),
-                      [=](int x, int y) { return dialPaper(false, x - cx, y); });
+                      [=](int x, int y) { return dialPaper(x - cx, y); });
     channelPlate(cx, 214, side);
     for (int k : {-1, 1})
     {
@@ -584,77 +557,9 @@ static void drawDualGauge(bool live)
         if (fabsf(angle - gaugeDrawnAngle[ch]) >= VU_MIN_VISIBLE_CHANGE_DEG)
         {
             if (gaugeDrawnAngle[ch] > -100.0f)
-                needle(false, ch ? 240 : 80, gaugeDrawnAngle[ch], true);
-            needle(false, ch ? 240 : 80, angle, false);
+                needle(ch ? 240 : 80, gaugeDrawnAngle[ch], true);
+            needle(ch ? 240 : 80, angle, false);
             gaugeDrawnAngle[ch] = angle;
-        }
-    }
-}
-
-// ==================================================
-// RETRO VU — illuminated ivory meter pair with machined chrome cases.
-// These meters use the EXISTING stereo peak taps, no extra FFT.
-// ==================================================
-static void drawRetroFace(uint8_t ch)
-{
-    const int cx = ch ? 240 : 80;
-    paint(ch ? 160 : 5, 33, 155, 202, [=](int x, int y) {
-        const int u = x - cx, v = y - RETRO_CY;
-        const int d = u * u + v * v;
-        if (d > 75 * 75) return grille(x, y);
-        if (d <= 63 * 63)
-            return scaleInk(true, u, y, spindle(true, u, y - RETRO_PIVOT_Y, dialPaper(true, u, y)));
-        // Alternating bands of polished brass, black gasket and spun chrome.
-        const int glint = max(0, 20 - abs(u - v - 23) / 2);
-        const int light = 16 - v / 6 + glint - abs(u + v + 8) / 8;
-        if (d <= 65 * 65) return mix(rgb(114, 55, 4), rgb(255, 193, 81), 16 + v / 5);
-        if (d <= 67 * 67) return chrome(0);
-        if (d <= 69 * 69) return chrome(30 - light);
-        if (d <= 72 * 72) return chrome(light);
-        if (d <= 73 * 73) return chrome(light + 10);
-        return chrome(light / 2);
-    });
-    meterScale(true, cx);
-    tft.fillCircle(cx, RETRO_CY - 54, 4, rgb(255, 248, 189));
-    tft.fillCircle(cx, RETRO_CY - 54, 2, TFT_WHITE);
-    for (int i : {-1, 1})
-    {
-        screw(cx + i * 53, RETRO_CY - 46);
-        screw(cx + i * 53, RETRO_CY + 46);
-    }
-    channelPlate(cx, 204, ch);
-}
-
-static void drawRetroVU(bool live)
-{
-    if (!retroFaceReady)
-    {
-        drawRetroFace(0);
-        delay(1); // preserve the SPI-safe behavior of DUAL GAUGE
-        drawRetroFace(1);
-        delay(1);
-        retroFaceReady = true;
-        retroLastUpdate = millis();
-        retroAngle[0] = retroAngle[1] = -999.0f;
-    }
-    const uint32_t now=millis();
-    if(live && now-retroLastUpdate < RETRO_REFRESH_MS) return;
-    const float dt=constrain(float(now-retroLastUpdate),1.0f,70.0f);
-    retroLastUpdate=now;
-    const float levels[2]={live ? stereoPeakLeft / 32768.0f : 0.0f,live ? stereoPeakRight / 32768.0f : 0.0f};
-    for(uint8_t ch=0;ch<2;ch++)
-    {
-        const float tau=levels[ch]>retroLevel[ch]?VU_ATTACK_MS:VU_RELEASE_MS;
-        retroLevel[ch]+=(levels[ch]-retroLevel[ch])*(1.0f-expf(-dt/tau));
-        const float p=vuDisplayPosition(retroLevel[ch]);
-        const float deg=constrain(RETRO_FIRST_ANGLE+p*(RETRO_LAST_ANGLE-RETRO_FIRST_ANGLE),
-                                  RETRO_FIRST_ANGLE,RETRO_LAST_ANGLE);
-        if(fabsf(deg-retroAngle[ch])>=VU_MIN_VISIBLE_CHANGE_DEG)
-        {
-            if (retroAngle[ch] > -100.0f)
-                needle(true, ch ? 240 : 80, retroAngle[ch], true);
-            needle(true, ch ? 240 : 80, deg, false);
-            retroAngle[ch]=deg;
         }
     }
 }
@@ -846,13 +751,11 @@ void drawSpectrum(bool live)
 {
     switch (visualMode)
     {
-        case CLASSIC_LED:
         case NEON_DYNAMIC:
         case CENTER_BARS:
         case MIRROR_LED:
         case PEAK_HOLD:
         case RAINBOW_LED:
-        case RETRO_GREEN:
         case VERTICAL_RAINBOW:
         case COLOR_WAVE:
         case PIXEL_MATRIX:
@@ -861,7 +764,6 @@ void drawSpectrum(bool live)
             SpectrumDisplay::draw();
             break;
         case DUAL_GAUGE:   drawDualGauge(live); break;
-        case RETRO_VU:     drawRetroVU(live); break;
         case SCOPE_CRT:    drawScope(false, live); break;
         case SCOPE_STEREO: drawScope(true, live); break;
         default: break; // EQ redraws only on user interaction.

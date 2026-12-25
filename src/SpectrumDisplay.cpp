@@ -27,13 +27,11 @@ struct Style
 };
 
 constexpr Style styles[] = {
-    {16, 23, 8, 1.80f, Landscape, rgb(41, 209, 157),  art::mountains, art::classic},  // Classic LED
     {16, 29, 6, 2.45f, Landscape, violet,             art::orbit,     art::neon},     // Neon Dynamic
     {16, 88, 1, 2.00f, Horizon,   cyan},                                             // Center Bars
     {16, 12, 7, 2.20f, Horizon,   pink},                                             // Mirror LED
     {16, 25, 7, 1.55f, Landscape, rgb(49, 201, 188),  art::city,      art::peak},     // Peak Hold
     {16, 25, 7, 2.35f, Landscape, cyan,               art::orbit,     art::rainbow},  // Rainbow LED
-    {12, 20, 9, 1.75f, Landscape, rgb(72, 254, 102),  art::city,      art::retro},    // Retro Green
     {12, 23, 8, 2.05f, Landscape, cyan,               art::mountains, art::vertical}, // Vertical Rainbow
     {12, 25, 7, 2.20f, Waves,     pink},                                             // Color Wave
     {12, 18, 10, 1.95f, Matrix,   cyan},                                             // Pixel Matrix
@@ -49,8 +47,9 @@ constexpr int floorY = 217;
 constexpr int left = 8;
 constexpr int span = 304;
 constexpr int barWidth = 17;
+constexpr int matrixRadius = 5;
 
-// Keep the same bar width in every style. Only the gap changes for 12 bars.
+// Keep band centers independent of the rendered column width.
 constexpr int barCenter(int count, int band)
 {
     const int pitch = span / count;
@@ -132,13 +131,11 @@ uint16_t segmentColor(int seg, float level, uint16_t bandColor)
 {
     switch (visualMode)
     {
-        case CLASSIC_LED: return level < .70f ? green : level < .90f ? amber : red;
         case NEON_DYNAMIC:
             return level < .50f ? cyan : level < .75f ? rgb(53, 89, 255) :
                    level < .92f ? pink : TFT_WHITE;
         case MIRROR_LED: return level < .55f ? cyan : level < .82f ? pink : TFT_WHITE;
         case PEAK_HOLD: return level < .68f ? green : level < .88f ? amber : red;
-        case RETRO_GREEN: return rgb(86, 243, 85);
         case VERTICAL_RAINBOW:
         case PIXEL_MATRIX:
             return level < .35f ? cyan : level < .65f ? green :
@@ -158,10 +155,10 @@ uint16_t led(int x, int y, int w, int h, uint16_t color)
     const int edge = min(x, w - 1 - x);
     if (visualMode == PIXEL_MATRIX)
     {
-        // Two round lenses, inset equally from the edges.
-        const int u = x - (x < w / 2 ? 3 : w - 4);
-        const int r2 = u * u + (y - 3) * (y - 3);
-        if (abs(u) > 3 || r2 > 17) return panel;
+        // Scale the horizontal distance to retain the original lens height.
+        const int u = x - (x < w / 2 ? matrixRadius : w - 1 - matrixRadius);
+        const int r2 = (u * u * 16 + 12) / 25 + (y - 3) * (y - 3);
+        if (r2 > 17) return panel;
         if (u == -1 && y == 1) return mix(color, TFT_WHITE, color == rgb(21, 43, 53) ? 5 : 20);
         return dim(color, max(5, 32 - r2 - y));
     }
@@ -173,7 +170,6 @@ uint16_t led(int x, int y, int w, int h, uint16_t color)
         if (x == 2 || y == 1) return mix(color, TFT_WHITE, x < 5 ? 26 : 15);
         return y == 2 ? color : dim(color, 24);
     }
-    if (visualMode == RETRO_GREEN && x % 4 == 3) return dim(color, 11);
     if (y == h - 1 || x == w - 1) return dim(color, 8);
     if (y == 0) return edge == 0 ? panel : mix(color, TFT_WHITE, 15 - x * 10 / w);
     if (x == 0) return dim(color, 17);
@@ -254,38 +250,62 @@ void reflection(int x, int w, uint16_t color)
     });
 }
 
-// Place each label under the bar that contains its nearest FFT bin.
-int frequencyX(int count, int hz)
+// Representative frequencies within each FFT interval. Keep the five EQ
+// anchors identical even where adjacent columns are merged in 12-band views.
+constexpr int hz16[] = {
+    43, 80, 130, 190, 250, 390, 560, 820,
+    1000, 1700, 2400, 3400, 4000, 6800, 10000, 16000
+};
+constexpr int hz12[] = {
+    43, 80, 170, 250, 470, 820, 1000, 2500, 4000, 6800, 10000, 16000
+};
+
+template <size_t N>
+constexpr bool labelsMatchBands(const int (&hz)[N])
 {
-    const int bin = int(hz * FFT_SIZE / SAMPLE_RATE + 0.5f);
-    int band = 0;
-    while (band < count - 1)
+    if (N != BAND_COUNT && N != BAND12_COUNT) return false;
+    int eq = 0;
+    for (size_t i = 0; i < N; ++i)
     {
-        const int next = count == BAND_COUNT ? band + 1 : groupedEdges[band + 1];
-        if (bin < rtaBinEdges[next]) break;
-        ++band;
+        const int bin = int(hz[i] * FFT_SIZE / SAMPLE_RATE + 0.5f);
+        const int first = N == BAND_COUNT ? i : groupedEdges[i];
+        const int next = N == BAND_COUNT ? i + 1 : groupedEdges[i + 1];
+        if (bin < rtaBinEdges[first] || bin >= rtaBinEdges[next]) return false;
+        if (eq < EQ_BAND_COUNT && hz[i] == eqBandHz[eq]) ++eq;
     }
-    return barCenter(count, band);
+    return eq == EQ_BAND_COUNT;
 }
+static_assert(labelsMatchBands(hz16) && labelsMatchBands(hz12));
 
 void frequencyScale(int count)
 {
+    const int* hz = count == BAND_COUNT ? hz16 : hz12;
     tft.fillRect(5, floorY, 310, 235 - floorY, panel);
-    tft.drawFastHLine(5, 220, 310, rgb(50, 64, 78));
-
-    for (int i = 0; i < EQ_BAND_COUNT; ++i)
+    int eq = 0;
+    const int pitch = span / count;
+    for (int i = 0; i < count; ++i)
     {
-        const int x = frequencyX(count, eqBandHz[i]);
-        tft.drawFastVLine(x, 220, 3, accent);
-        PanelText::draw(PanelText::scale, eqBandNames[i], x, 229, silver, panel);
+        const int f = hz[i];
+        const bool anchor = eq < EQ_BAND_COUNT && f == eqBandHz[eq];
+        char label[16];
+        if (f < 1000) snprintf(label, sizeof(label), "%d", f);
+        else if (f % 1000) snprintf(label, sizeof(label), "%d.%dk", f / 1000, f / 100 % 10);
+        else snprintf(label, sizeof(label), "%dk", f / 1000);
+        const int centerX = barCenter(count, i);
+        const uint16_t bg = i % 2 ? panel : rgb(22, 32, 44);
+        tft.fillRect(centerX - pitch / 2, 220, pitch, 15, bg);
+        PanelText::draw(PanelText::scale, label, centerX, 228,
+                        anchor ? accent : silver, bg, PanelText::Align::Center,
+                        count == BAND_COUNT && strlen(label) >= 3 ? -1 : 0);
+        if (anchor) ++eq;
     }
-    PanelText::draw(PanelText::scale, "Hz", 305, 229, accent, panel);
 }
 
 void drawBand(const Style& style, int band, float delta, uint8_t wave)
 {
-    const int x = barCenter(style.bands, band) - barWidth / 2;
-    constexpr int w = barWidth;
+    const int w = (visualMode == VERTICAL_RAINBOW || visualMode == COLOR_WAVE)
+        ? barWidth + 4 : visualMode == PIXEL_MATRIX ? 4 * matrixRadius + 3 : barWidth;
+    const int x = barCenter(style.bands, band) - w / 2;
     const bool winamp = visualMode == WINAMP_CLASSIC || visualMode == WINAMP_FIRE;
     float n;
     if (style.bands == BAND12_COUNT)

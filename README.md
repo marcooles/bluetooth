@@ -1,12 +1,44 @@
 # Marocco's BT Audio Receiver
 
-An **ESP32-WROOM** Bluetooth Classic A2DP receiver with a five-band EQ, a stereo peak limiter and **17 display modes** on a 320 × 240 TFT. A PCM5102A DAC receives 44.1 kHz, 16-bit stereo audio over I²S.
+Play music from your phone through powered speakers or a stereo system, even if they don't have Bluetooth. The receiver lets you adjust the sound with a five-band equalizer and watch the music move across a color screen.
+
+## Start listening
+
+1. Connect the receiver's left and right audio outputs to **AUX** or **LINE IN** on your powered speakers or amplifier. Passive speakers need a separate amplifier.
+2. Power on the receiver. After the [startup screen](./preview_320x240.png), look for **Waiting for BT connection**.
+3. Open your phone's Bluetooth settings and select **Marocco's BT Audio Receiver**.
+4. When you see **Waiting for audio signal**, play a song on your phone. The display switches to a live view as soon as it detects sound.
+
+## Using the controls
+
+| To do this | Use this control |
+| --- | --- |
+| Change the display | Turn the knob during playback to browse **17 modes**. Use your phone or amplifier for volume. |
+| Adjust the sound | Select **Equalizer** with sound processing (DSP) on. Press the knob to select the first band, then turn it to boost or cut that band. |
+| Move to the next band | Press the knob again. One more press after the last band finishes editing. |
+| Compare with the original sound | Press **KEY0** to switch the equalizer and peak limiter off together. This also ends editing. Press again to switch them back on. |
+
+For more bass, try raising **80 Hz** by **2 dB**. The other bands adjust warmth (250 Hz), midrange (1 kHz), clarity (4 kHz) and treble (10 kHz). Hertz (Hz) measure frequency, and 1 kHz equals 1,000 Hz. Decibels (dB) measure how much you boost or cut each band, from −12 to +12 in 1 dB steps.
+
+The receiver saves your settings **3 seconds after the last adjustment** and restores them on startup.
+
+## How it works
+
+![Music travels from the phone over Bluetooth to the ESP32, then over I²S to the PCM5102A converter and out to powered speakers. The ESP32 also drives the display.](./receiver-block-diagram.png)
+
+1. **Bluetooth (BT)** carries stereo music from your phone. The receiver uses **A2DP**, the Bluetooth Classic standard for streaming audio.
+2. **ESP32** is the chip that receives the music and processes it digitally. This is called **digital signal processing (DSP)**. The **equalizer (EQ)** changes the balance between bass, midrange and treble. The **peak limiter** briefly lowers both stereo channels together when a loud peak could cause distortion.
+3. **I²S** is the wired connection inside the receiver that carries digital stereo audio to the **PCM5102A**. This chip is a **digital-to-analog converter (DAC)**. It turns the digital audio into the electrical signal your speakers or amplifier accept through their line input.
+
+## What the display shows
+
+The screen follows the same audio sent to the DAC. The 12 spectrum views show which frequencies are strongest, the two stereo meters show left and right levels, and the two oscilloscopes trace the sound waves over time. The 17th view is the equalizer. The graphs scale automatically without changing playback volume.
 
 [![Preview of the 12 spectrum views, two stereo meters, two oscilloscopes, equalizer and Bluetooth waiting screen](./preview_visualizations.png)](./preview_visualizations.png)
 
-All 12 spectrum views label the same five EQ frequencies at **80 Hz, 250 Hz, 1 kHz, 4 kHz and 10 kHz**. Automatic display scaling leaves playback volume unchanged. The meters show relative levels.
+## For builders
 
-## Wiring
+### Wiring
 
 | Component | ESP32 GPIO |
 | --- | --- |
@@ -17,7 +49,7 @@ All 12 spectrum views label the same five EQ frequencies at **80 Hz, 250 Hz, 1 k
 
 Connect all grounds together and the TFT backlight to 3.3 V. Pin assignments are in [HardwareConfig.h](./src/HardwareConfig.h) and [platformio.ini](./platformio.ini). PlatformIO configures TFT_eSPI directly.
 
-## Build and connect
+### Build and upload
 
 The PlatformIO project targets a **4 MB ESP32-WROOM**. The `no_ota.csv` partition layout leaves out the second OTA slot. Repartitioning or erasing flash can clear saved EQ settings.
 
@@ -28,15 +60,4 @@ pio run -e esp32dev
 pio run -e esp32dev -t upload
 ```
 
-After the [startup splash screen](./preview_320x240.png), pair your phone with **Marocco's BT Audio Receiver** and start playback. The display switches from the waiting screen to the selected visualization when it detects audio.
-
-## Controls
-
-| Action | Result |
-| --- | --- |
-| Turn the EC11 during playback | Browse the 17 modes. |
-| Press the EC11 on **Equalizer** with DSP on | Start at 80 Hz. Each press advances one band. Press again at 10 kHz to finish. |
-| Turn the EC11 while editing | Adjust the selected band from −12 to +12 dB in 1 dB steps. |
-| Press KEY0 | Toggle the EQ and limiter together. DSP off passes PCM through unchanged and exits EQ editing. |
-
-The ESP32 saves all five gains **3 seconds after the last adjustment** and restores them on startup. To verify a save, look for `[EQ NVS] Saved 5 bands` in the serial monitor at 115200 baud.
+The ESP32-WROOM sends 44.1 kHz, 16-bit stereo audio to the DAC and drives a 320 × 240 TFT color display. The EC11 is the push-button knob. To verify an EQ save, look for `[EQ NVS] Saved 5 bands` in the serial monitor at 115200 baud.

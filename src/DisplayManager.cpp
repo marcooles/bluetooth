@@ -241,9 +241,6 @@ void drawEqualizerFull(uint8_t brightness)
     tft.endWrite();
 }
 
-constexpr uint8_t SCREEN_FADE_STEPS = 2;
-constexpr uint16_t SCREEN_FADE_STEP_MS = 15;
-
 static void statusPlate(int y, const char* text, const char* second, uint8_t brightness)
 {
     const int h = second ? 52 : 34;
@@ -315,6 +312,7 @@ void resetVisualState()
     gaugeLevel[0] = gaugeLevel[1] = 0.0f;
     gaugeDrawnAngle[0] = gaugeDrawnAngle[1] = -999.0f;
 
+    memset(bands, 0, sizeof(bands));
     memset(smoothedBands, 0, sizeof(smoothedBands));
     autoPeak = 1.0f;
 }
@@ -550,7 +548,7 @@ static void drawGaugeFace(uint8_t side)
     }
 }
 
-static void drawDualGauge()
+static void drawDualGauge(bool live)
 {
     if (!gaugeFaceReady)
     {
@@ -565,12 +563,12 @@ static void drawDualGauge()
     }
 
     const uint32_t now = millis();
-    if (now - gaugeLastUpdate < GAUGE_REFRESH_MS) return;
+    if (live && now - gaugeLastUpdate < GAUGE_REFRESH_MS) return;
     const float dt = constrain(static_cast<float>(now - gaugeLastUpdate),
                                1.0f, 70.0f);
     gaugeLastUpdate = now;
-    const float in[2] = {stereoPeakLeft / 32768.0f,
-                         stereoPeakRight / 32768.0f};
+    const float in[2] = {live ? stereoPeakLeft / 32768.0f : 0.0f,
+                         live ? stereoPeakRight / 32768.0f : 0.0f};
     // Short independent draw calls; never hold the SPI transaction over
     // both complete needle updates.
     for (uint8_t ch = 0; ch < 2; ++ch)
@@ -627,7 +625,7 @@ static void drawRetroFace(uint8_t ch)
     channelPlate(cx, 204, ch);
 }
 
-static void drawRetroVU()
+static void drawRetroVU(bool live)
 {
     if (!retroFaceReady)
     {
@@ -640,10 +638,10 @@ static void drawRetroVU()
         retroAngle[0] = retroAngle[1] = -999.0f;
     }
     const uint32_t now=millis();
-    if(now-retroLastUpdate < RETRO_REFRESH_MS) return;
+    if(live && now-retroLastUpdate < RETRO_REFRESH_MS) return;
     const float dt=constrain(float(now-retroLastUpdate),1.0f,70.0f);
     retroLastUpdate=now;
-    const float levels[2]={stereoPeakLeft/32768.0f,stereoPeakRight/32768.0f};
+    const float levels[2]={live ? stereoPeakLeft / 32768.0f : 0.0f,live ? stereoPeakRight / 32768.0f : 0.0f};
     for(uint8_t ch=0;ch<2;ch++)
     {
         const float tau=levels[ch]>retroLevel[ch]?VU_ATTACK_MS:VU_RELEASE_MS;
@@ -763,10 +761,10 @@ static void scopeTrace(bool stereo, int ch, const int16_t* samples)
     }
 }
 
-static void drawScope(bool stereo)
+static void drawScope(bool stereo, bool live)
 {
     const uint32_t now = millis();
-    if ((uint32_t)(now - scopeLastFrame) < 33) return;
+    if (live && (uint32_t)(now - scopeLastFrame) < 33) return;
     scopeLastFrame = now;
 
     // Snapshot the circular buffer read pointer once. No allocation/locks.
@@ -786,8 +784,8 @@ static void drawScope(bool stereo)
     for (int i = 0; i < SCOPE_POINTS; ++i)
     {
         const uint16_t j = (start + i) & (SCOPE_RING_SIZE - 1);
-        l[i] = scopeRingL[j];
-        r[i] = scopeRingR[j];
+        l[i] = live ? scopeRingL[j] : 0;
+        r[i] = live ? scopeRingR[j] : 0;
     }
 
     // Measure the CURRENT plotted window instead of tracking phone volume
@@ -844,7 +842,7 @@ static void drawScope(bool stereo)
 // ==================================================
 
 // DRAW VISUALIZATION
-void drawSpectrum()
+void drawSpectrum(bool live)
 {
     switch (visualMode)
     {
@@ -862,43 +860,16 @@ void drawSpectrum()
         case WINAMP_FIRE:
             SpectrumDisplay::draw();
             break;
-        case DUAL_GAUGE:   drawDualGauge(); break;
-        case RETRO_VU:     drawRetroVU(); break;
-        case SCOPE_CRT:    drawScope(false); break;
-        case SCOPE_STEREO: drawScope(true); break;
+        case DUAL_GAUGE:   drawDualGauge(live); break;
+        case RETRO_VU:     drawRetroVU(live); break;
+        case SCOPE_CRT:    drawScope(false, live); break;
+        case SCOPE_STEREO: drawScope(true, live); break;
         default: break; // EQ redraws only on user interaction.
     }
 }
 
-static void drawCenteredMessage(const char* message, uint8_t brightness)
+void showBluetoothPrompt()
 {
     SplashScreen::draw(tft);
-    statusPlate(190, message, nullptr, brightness);
-}
-
-// Keep legacy API names to avoid changing AppController and main.cpp.
-// Waiting screens are now drawn immediately, with no fade or delay.
-void fadeMessageIn(
-    const char* message
-)
-{
-    drawCenteredMessage(message, 255);
-}
-
-void fadeMessageOut(
-    const char* message
-)
-{
-    // Next screen redraws its own background immediately.
-    // Avoid an intermediate black/blank frame and unnecessary SPI writes.
-    (void)message;
-}
-
-void transitionMessage(
-    const char* from,
-    const char* to
-)
-{
-    (void)from;
-    drawCenteredMessage(to, 255);
+    statusPlate(190, TEXT_WAITING_BT, nullptr, 255);
 }

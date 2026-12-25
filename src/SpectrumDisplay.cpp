@@ -372,8 +372,3 @@ void draw()
     ready = true;
 }
 } // namespace SpectrumDisplay
-
-void preparePixelMatrix()
-{
-    if (visualMode == PIXEL_MATRIX) SpectrumDisplay::draw();
-}

@@ -10,8 +10,13 @@ void btConnectionStateChanged(
     void*
 )
 {
-    if (state == ESP_A2D_CONNECTION_STATE_CONNECTED)
+    if (state == ESP_A2D_CONNECTION_STATE_CONNECTING)
     {
+        Serial.printf("[BT %lu ms] Connecting\n", millis());
+    }
+    else if (state == ESP_A2D_CONNECTION_STATE_CONNECTED)
+    {
+        Serial.printf("[BT %lu ms] Connected\n", millis());
         btConnected = true;
         btConnectionChanged = true;
     }
@@ -25,6 +30,10 @@ void beginBluetooth()
 {
     a2dpSink.set_on_connection_state_changed(btConnectionStateChanged);
     a2dpSink.set_stream_reader(audioCallback,false);
+    // Let A2DP remember the last source and limit retries so others can pair.
+    a2dpSink.set_auto_reconnect(true, 3);
+    a2dpSink.set_reconnect_delay(0);
+    Serial.printf("[BT %lu ms] Starting A2DP\n", millis());
     a2dpSink.start("Marocco's BT Audio Receiver");
     Serial.println("Bluetooth A2DP + DSP EQ started");
     Serial.println("Waiting for BT audio...");

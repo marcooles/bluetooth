@@ -5,7 +5,6 @@
 #include "BluetoothManager.h"
 
 #include "DisplayManager.h"
-#include "SplashScreen.h"
 
 #include "Equalizer.h"
 #include "VisualMode.h"
@@ -23,17 +22,16 @@
 void setup()
 {
     Serial.begin(115200);
-    delay(1000);
     beginInput();
     beginAudioEngine();
-    tft.init();
-    tft.setRotation(3);
-    SplashScreen::show(tft);
-    fadeMessageIn(TEXT_WAITING_BT);
-    signalScreenState = SCREEN_WAITING_BT;
     loadEQSettings();
     updateEQCoefficients();
+    // Start reconnecting while the display initializes.
     beginBluetooth();
+
+    tft.init();
+    tft.setRotation(3);
+    if (!btConnected) showBluetoothPrompt();
 }
 
 void loop()
@@ -48,62 +46,34 @@ void loop()
         updateButton();
     }
 
-    // ----------------------------------------------
-    // FIRST / NEXT AUDIO FRAME
-    // ----------------------------------------------
-
-    if (fftFrame.load() == FFTFrame::Ready)
+    // A paused source can stop sending frames entirely. Clear stale levels
+    // once, without touching the audio callback's sample buffers.
+    static uint32_t lastFrameMs = 0;
+    static bool hasFrame = false;
+    constexpr uint32_t frameTimeoutMs = 150;
+    if (signalScreenState != SCREEN_RUNNING)
     {
-        const uint32_t lastSignal = lastAudioSignalMs.load();
-        if (
-            waitingForAudio &&
-            btConnected &&
-            lastSignal > 0 &&
-            (millis() - lastSignal) < 250
-        )
-        {
-            enterRunningScreen();
-
-            Serial.println(
-                "BT audio received"
-            );
-        }
-
-        // ------------------------------------------
-        // FFT
-        // ------------------------------------------
-
-        // Preserve the audio-frame refresh trigger for meters and scopes.
-        // Only spectrum modes consume the transformed samples.
-        if (signalScreenState == SCREEN_RUNNING &&
-            visualMode != EQUALIZER && visualMode != DUAL_GAUGE &&
-            visualMode != RETRO_VU && visualMode != SCOPE_CRT &&
-            visualMode != SCOPE_STEREO)
-        {
-            processFFT();
-        }
-
-        if (
-            signalScreenState == SCREEN_RUNNING &&
-            visualMode != EQUALIZER
-        )
-        {
-            drawSpectrum();
-        }
-
+        hasFrame = false;
+    }
+    else if (fftFrame.load() == FFTFrame::Ready)
+    {
+        lastFrameMs = millis();
+        hasFrame = true;
+        if (visualMode < DUAL_GAUGE) processFFT();
+        if (visualMode != EQUALIZER) drawSpectrum(true);
         fftFrame.store(FFTFrame::Capturing);
     }
-
-    // ----------------------------------------------
-    // OVERLAY
-    // ----------------------------------------------
-
-    if (
-        signalScreenState == SCREEN_RUNNING
-    )
+    else if (hasFrame && millis() - lastFrameMs >= frameTimeoutMs)
     {
-        drawOverlay();
+        hasFrame = false;
+        fftFrame.store(FFTFrame::Reset);
+        if (visualMode != EQUALIZER)
+        {
+            resetVisualState();
+            drawSpectrum(false);
+        }
     }
 
+    if (signalScreenState == SCREEN_RUNNING) drawOverlay();
     delay(1);
 }

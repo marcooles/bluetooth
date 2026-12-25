@@ -11,12 +11,9 @@ extern TFT_eSPI tft;
 
 void drawEqBand(uint8_t i, uint8_t brightness = 255);
 void drawEqualizerFull(uint8_t brightness = 255);
-void preparePixelMatrix();
 void resetVisualState();
-void drawSpectrum();
+void drawSpectrum(bool live);
 void drawScreenHeader(uint8_t brightness = 255);
 void showOverlayTwoLines(const char* line1, const char* line2);
 void drawOverlay();
-void fadeMessageIn(const char* message);
-void fadeMessageOut(const char* message);
-void transitionMessage(const char* from, const char* to);
+void showBluetoothPrompt();

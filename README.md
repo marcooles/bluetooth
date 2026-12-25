@@ -5,15 +5,15 @@ Play music from your phone through powered speakers or a stereo system, even if 
 ## Start listening
 
 1. Connect the receiver's left and right audio outputs to **AUX** or **LINE IN** on your powered speakers or amplifier. Passive speakers need a separate amplifier.
-2. Power on the receiver. After the [startup screen](./preview_320x240.png), look for **Waiting for BT connection**.
-3. Open your phone's Bluetooth settings and select **Marocco's BT Audio Receiver**.
-4. When you see **Waiting for audio signal**, play a song on your phone. The display switches to a live view as soon as it detects sound.
+2. Power on the receiver. The [startup screen](./preview_320x240.png) shows **Waiting for BT connection** until a device connects.
+3. The first time, open your phone's Bluetooth settings and select **Marocco's BT Audio Receiver**. On later starts, the receiver tries to reconnect to the last connected device. If it doesn't connect automatically, select the receiver manually.
+4. Once connected, the selected view appears. Play a song on your phone to see it respond. When you pause, the view stays on screen and the meters return to zero. You can still change views or adjust the equalizer.
 
 ## Using the controls
 
 | To do this | Use this control |
 | --- | --- |
-| Change the display | Turn the knob during playback to browse **17 modes**. Use your phone or amplifier for volume. |
+| Change the display | Turn the knob while connected to browse **17 modes**. Use your phone or amplifier for volume. |
 | Adjust the sound | Select **Equalizer** with sound processing (DSP) on. Press the knob to select the first band, then turn it to boost or cut that band. |
 | Move to the next band | Press the knob again. One more press after the last band finishes editing. |
 | Compare with the original sound | Press **KEY0** to switch the equalizer and peak limiter off together. This also ends editing. Press again to switch them back on. |

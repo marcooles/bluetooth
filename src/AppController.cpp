@@ -76,8 +76,6 @@ void changeVisualMode(
 
     }
 
-    VisualMode oldMode = visualMode;
-
     int mode =
 
         int(visualMode) +
@@ -116,45 +114,9 @@ void changeVisualMode(
 
         >(mode);
 
-    resetVisualState();
-
-    tft.fillScreen(
-
-        TFT_BLACK
-
-    );
-
-    if (
-
-        visualMode ==
-
-        PIXEL_MATRIX
-
-    )
-
-    {
-
-        preparePixelMatrix();
-
-    }
-
-    else if (
-
-        visualMode ==
-
-        EQUALIZER
-
-    )
-
-    {
-
-        drawEqualizerFull();
-
-    }
-
-    drawScreenHeader();
-
+    showSelectedMode();
 }
+
 void handleButtonPress()
 
 {
@@ -330,103 +292,32 @@ void onRotate(int step) { changeVisualMode(step); }
 void onEncoderPress() { handleButtonPress(); }
 void onKey0Press() { setAudioProcessing(!audioProcessingEnabled); }
 
-void enterWaitingBluetoothScreen()
+void showSelectedMode()
 {
-    if (signalScreenState == SCREEN_RUNNING)
+    tft.fillScreen(TFT_BLACK);
+    resetVisualState();
+    drawScreenHeader();
+    if (visualMode == EQUALIZER)
+        drawEqualizerFull();
+    else
+        drawSpectrum(false);
+}
+
+void updateSignalScreenState()
+{
+    if (!btConnectionChanged.exchange(false)) return;
+
+    fftFrame.store(FFTFrame::Reset);
+    if (btConnected)
     {
-        tft.fillScreen(TFT_BLACK);
-        fadeMessageIn(TEXT_WAITING_BT);
-    }
-    else if (signalScreenState == SCREEN_WAITING_AUDIO)
-    {
-        transitionMessage(
-            TEXT_WAITING_AUDIO,
-            TEXT_WAITING_BT
-        );
+        signalScreenState = SCREEN_RUNNING;
+        showSelectedMode();
+        Serial.println("BT connected");
     }
     else
     {
-        fadeMessageIn(TEXT_WAITING_BT);
-    }
-
-    signalScreenState = SCREEN_WAITING_BT;
-    waitingForAudio = true;
-    fftFrame.store(FFTFrame::Reset);
-}
-void enterWaitingAudioScreen()
-{
-    if (signalScreenState == SCREEN_RUNNING)
-    {
-        tft.fillScreen(TFT_BLACK);
-        fadeMessageIn(TEXT_WAITING_AUDIO);
-    }
-    else if (signalScreenState == SCREEN_WAITING_BT)
-    {
-        transitionMessage(
-            TEXT_WAITING_BT,
-            TEXT_WAITING_AUDIO
-        );
-    }
-
-    signalScreenState = SCREEN_WAITING_AUDIO;
-    waitingForAudio = true;
-    fftFrame.store(FFTFrame::Reset);
-}
-void enterRunningScreen()
-{
-    if (signalScreenState == SCREEN_WAITING_AUDIO)
-    {
-        fadeMessageOut(TEXT_WAITING_AUDIO);
-    }
-    else if (signalScreenState == SCREEN_WAITING_BT)
-    {
-        fadeMessageOut(TEXT_WAITING_BT);
-    }
-
-    tft.fillScreen(TFT_BLACK);
-    resetVisualState();
-
-    signalScreenState = SCREEN_RUNNING;
-    waitingForAudio = false;
-
-    if (visualMode == PIXEL_MATRIX)
-    {
-        preparePixelMatrix();
-    }
-    else if (visualMode == EQUALIZER)
-    {
-        drawEqualizerFull();
-    }
-
-    drawScreenHeader();
-}
-void updateSignalScreenState()
-{
-    if (btConnectionChanged.exchange(false))
-    {
-        bool connected = btConnected;
-
-        if (connected)
-        {
-            enterWaitingAudioScreen();
-            Serial.println("BT connected - waiting for audio signal");
-        }
-        else
-        {
-            enterWaitingBluetoothScreen();
-            Serial.println("BT disconnected");
-        }
-    }
-
-    const uint32_t lastSignal = lastAudioSignalMs.load();
-    if (
-        signalScreenState == SCREEN_RUNNING &&
-        btConnected &&
-        (millis() - lastSignal) >
-            AUDIO_SIGNAL_TIMEOUT_MS
-    )
-    {
-        enterWaitingAudioScreen();
-        Serial.println("Audio signal lost");
+        signalScreenState = SCREEN_WAITING_BT;
+        showBluetoothPrompt();
+        Serial.println("BT disconnected");
     }
 }

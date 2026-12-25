@@ -140,7 +140,6 @@ void audioCallback(
 
     size_t offset = 0;
 
-    float callbackPeak = 0.0f;
     uint16_t blockPeakL = 0, blockPeakR = 0;
 
     while (offset < sampleCount)
@@ -243,28 +242,6 @@ void audioCallback(
                 rawR /
 
                 32768.0f;
-
-            float samplePeak =
-
-                max(
-
-                    fabsf(rawLeft),
-
-                    fabsf(rawRight)
-
-                );
-
-            if (samplePeak >
-
-                callbackPeak)
-
-            {
-
-                callbackPeak =
-
-                    samplePeak;
-
-            }
 
             // Move continuously toward the requested mode.
             if (processingTarget)
@@ -525,11 +502,6 @@ void audioCallback(
 
         offset += count;
 
-    }
-
-    if (callbackPeak > AUDIO_SILENCE_THRESHOLD)
-    {
-        lastAudioSignalMs = millis();
     }
 
 }

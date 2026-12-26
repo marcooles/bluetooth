@@ -6,9 +6,9 @@ extern I2SClass i2s;
 void beginAudioEngine();
 void audioCallback(const uint8_t* data, uint32_t length);
 
-// Latest stereo PCM peaks (0..32767), updated by the audio callback.
-extern volatile uint16_t stereoPeakLeft;
-extern volatile uint16_t stereoPeakRight;
+// Display-only maxima since the previous gauge refresh.
+struct StereoPeaks { uint16_t left, right; };
+StereoPeaks takeStereoPeaks();
 
 // Downsampled post-DSP stereo PCM for real oscilloscope traces.
 // 512 frames x 2 channels, written in the audio callback; never alter audio.

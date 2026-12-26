@@ -29,6 +29,6 @@ extern float bands[BAND_COUNT];
 extern float smoothedBands[BAND_COUNT];
 extern float autoPeak;
 
-void calculateRTABands();
+void resetSpectrumLevels();
 void processFFT();
 float get12Band(uint8_t band, float exponent);

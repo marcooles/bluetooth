@@ -31,11 +31,11 @@ constexpr Style styles[] = {
     {16, 88, 1, 2.00f, Horizon,   cyan},                                             // Center Bars
     {16, 12, 7, 2.20f, Horizon,   pink},                                             // Mirror LED
     {16, 25, 7, 1.55f, Landscape, rgb(49, 201, 188),  art::city,      art::peak},     // Peak Hold
-    {16, 25, 7, 2.35f, Landscape, cyan,               art::orbit,     art::rainbow},  // Rainbow LED
+    {16, 25, 7, 2.35f, Landscape, cyan,               art::aurora,    art::rainbow},  // Rainbow LED
     {12, 23, 8, 2.05f, Landscape, cyan,               art::mountains, art::vertical}, // Vertical Rainbow
     {12, 25, 7, 2.20f, Waves,     pink},                                             // Color Wave
     {12, 18, 10, 1.95f, Matrix,   cyan},                                             // Pixel Matrix
-    {16, 26, 7, 1.60f, Landscape, rgb(132, 178, 255), art::mountains, art::winamp},   // Winamp Classic
+    {16, 26, 7, 1.60f, Landscape, rgb(132, 178, 255), art::sunset,    art::winamp},   // Winamp Classic
     {16, 26, 7, 1.43f, Landscape, rgb(255, 88, 24),   art::city,      art::fire}      // Winamp Fire
 };
 static_assert(sizeof(styles) / sizeof(*styles) == WINAMP_FIRE + 1,
@@ -139,7 +139,7 @@ uint16_t segmentColor(int seg, float level, uint16_t bandColor)
         case VERTICAL_RAINBOW:
         case PIXEL_MATRIX:
             return level < .35f ? cyan : level < .65f ? green :
-                   level < .82f ? yellow : level < .92f ? amber : red;
+                   level < .82f ? yellow : level < .90f ? amber : red;
         case WINAMP_CLASSIC:
             return seg >= 23 ? red : seg >= 19 ? rgb(255, 193, 26) : rgb(116, 240, 46);
         case WINAMP_FIRE:
@@ -337,7 +337,8 @@ void drawBand(const Style& style, int band, float delta, uint8_t wave)
     int peak = 0;
     if (visualMode == PEAK_HOLD || visualMode == WINAMP_CLASSIC)
     {
-        const float fall = visualMode == PEAK_HOLD ? .42f : delta * .027f;
+        // Segments per millisecond, independent of the redraw rate.
+        const float fall = delta * (visualMode == PEAK_HOLD ? .020f : .027f);
         peaks[band] = fmaxf(active, peaks[band] - fall);
         peak = visualMode == PEAK_HOLD ? int(peaks[band]) : int(ceilf(peaks[band]));
     }
@@ -376,7 +377,7 @@ void draw()
 {
     const Style& style = styles[visualMode];
     const uint32_t now = millis();
-    const float delta = constrain(float(now - lastTick), 0.0f, 85.0f);
+    const float delta = float(now - lastTick);
     lastTick = now;
     tft.startWrite();
     if (!ready)

@@ -298,13 +298,12 @@ void resetVisualState()
     scopePrevValid = false;
     scopeLastFrame = 0;
     gaugeFaceReady = false;
+    takeStereoPeaks(); // Discard peaks from the previous view.
     SpectrumDisplay::reset();
     gaugeLevel[0] = gaugeLevel[1] = 0.0f;
     gaugeDrawnAngle[0] = gaugeDrawnAngle[1] = -999.0f;
 
-    memset(bands, 0, sizeof(bands));
-    memset(smoothedBands, 0, sizeof(smoothedBands));
-    autoPeak = 1.0f;
+    resetSpectrumLevels();
 }
 
 // Shared visual calibration and ballistics for the stereo meter.
@@ -540,8 +539,8 @@ static void drawDualGauge(bool live)
     const float dt = constrain(static_cast<float>(now - gaugeLastUpdate),
                                1.0f, 70.0f);
     gaugeLastUpdate = now;
-    const float in[2] = {live ? stereoPeakLeft / 32768.0f : 0.0f,
-                         live ? stereoPeakRight / 32768.0f : 0.0f};
+    const StereoPeaks peaks = live ? takeStereoPeaks() : StereoPeaks{};
+    const float in[2] = {peaks.left / 32768.0f, peaks.right / 32768.0f};
     // Short independent draw calls; never hold the SPI transaction over
     // both complete needle updates.
     for (uint8_t ch = 0; ch < 2; ++ch)

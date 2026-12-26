@@ -58,12 +58,21 @@ constexpr float DISPLAY_BAND_GAIN[BAND_COUNT] =
 
 // Extra visual headroom makes it harder for the tallest bar to remain
 // pinned to 100%. This affects only the shared visual scale.
-constexpr float DISPLAY_HEADROOM = 1.12f;
+constexpr float DISPLAY_HEADROOM = 1.025f;
+static uint32_t lastAnalysisMs;
+
+void resetSpectrumLevels()
+{
+    memset(bands, 0, sizeof(bands));
+    memset(smoothedBands, 0, sizeof(smoothedBands));
+    autoPeak = 1.0f;
+    lastAnalysisMs = millis();
+}
 
 static_assert(FFT_SIZE == 1024 && SAMPLE_RATE == 44100.0f && BAND_COUNT == 16,
               "Review RTA bin edges for the new FFT configuration");
 
-void calculateRTABands()
+static void calculateRTABands()
 {
     for (uint8_t band = 0; band < BAND_COUNT; ++band)
     {
@@ -134,152 +143,34 @@ void processFFT()
     // They differ only in rendering and smoothing.
     calculateRTABands();
 
-    // Apply the visual correction after FFT power integration; no audio change.
-    for (uint8_t i = 0; i < BAND_COUNT; ++i)
-    {
-        bands[i] *= DISPLAY_BAND_GAIN[i];
-    }
+    const uint32_t now = millis();
+    const float dt = constrain(float(now - lastAnalysisMs), 1.0f, 150.0f);
+    lastAnalysisMs = now;
 
     float framePeak = 0.0f;
-
-    for (uint8_t i = 0;
-
-         i < BAND_COUNT;
-
-         i++)
-
+    for (int i = 0; i < BAND_COUNT; ++i)
     {
-
-        framePeak =
-
-            max(
-
-                framePeak,
-
-                bands[i]
-
-            );
-
+        // Suppress low-level FFT leakage to improve contrast between bands.
+        bands[i] = max(0.0f, bands[i] - 1.5f) * DISPLAY_BAND_GAIN[i];
+        framePeak = max(framePeak, bands[i]);
     }
 
-    if (framePeak * DISPLAY_HEADROOM >
+    // Follow new peaks immediately and relax the reference slowly.
+    autoPeak = max(1.0f, max(framePeak * DISPLAY_HEADROOM,
+                              autoPeak * expf(-dt / 2300.0f)));
 
-        autoPeak)
-
+    const bool fast = visualMode == MIRROR_LED || visualMode == RAINBOW_LED ||
+                      visualMode == VERTICAL_RAINBOW || visualMode == COLOR_WAVE ||
+                      visualMode == PIXEL_MATRIX;
+    const float attackMs = visualMode == NEON_DYNAMIC ? 7.0f : fast ? 10.0f : 14.0f;
+    const float releaseMs = visualMode == NEON_DYNAMIC ? 48.0f : fast ? 65.0f : 85.0f;
+    const float rise = 1.0f - expf(-dt / attackMs);
+    const float fall = 1.0f - expf(-dt / releaseMs);
+    for (int i = 0; i < BAND_COUNT; ++i)
     {
-
-        autoPeak =
-
-            framePeak * DISPLAY_HEADROOM;
-
+        const float delta = bands[i] - smoothedBands[i];
+        smoothedBands[i] += delta * (delta > 0 ? rise : fall);
     }
-
-    else
-
-    {
-
-        autoPeak *=
-
-            0.990f;
-
-    }
-
-    if (autoPeak <
-
-        1.0f)
-
-    {
-
-        autoPeak =
-
-            1.0f;
-
-    }
-
-    float oldWeight =
-
-        0.45f;
-
-    float newWeight =
-
-        0.55f;
-
-    if (
-
-        visualMode ==
-
-        NEON_DYNAMIC
-
-    )
-
-    {
-
-        oldWeight =
-
-            0.18f;
-
-        newWeight =
-
-            0.82f;
-
-    }
-
-    else if (
-
-        visualMode ==
-
-            MIRROR_LED ||
-
-        visualMode ==
-
-            RAINBOW_LED ||
-
-        visualMode ==
-
-            VERTICAL_RAINBOW ||
-
-        visualMode ==
-
-            COLOR_WAVE ||
-
-        visualMode ==
-
-            PIXEL_MATRIX
-
-    )
-
-    {
-
-        oldWeight =
-
-            0.28f;
-
-        newWeight =
-
-            0.72f;
-
-    }
-
-    for (uint8_t i = 0;
-
-         i < BAND_COUNT;
-
-         i++)
-
-    {
-
-        smoothedBands[i] =
-
-            smoothedBands[i] *
-
-                oldWeight +
-
-            bands[i] *
-
-                newWeight;
-
-    }
-
 }
 
 // ==================================================

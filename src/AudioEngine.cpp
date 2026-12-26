@@ -6,8 +6,29 @@
 #include <cstring>
 
 I2SClass i2s;
-volatile uint16_t stereoPeakLeft = 0;
-volatile uint16_t stereoPeakRight = 0;
+// Publish both channels together. A concurrent display read clears the
+// accumulator, so retry with just the current chunk if that happens.
+static std::atomic<uint32_t> pendingPeaks{0};
+
+static void accumulatePeaks(uint16_t left, uint16_t right)
+{
+    uint32_t previous = pendingPeaks.load();
+    uint32_t next;
+    do
+    {
+        const uint32_t l = max(left, uint16_t(previous));
+        const uint32_t r = max(right, uint16_t(previous >> 16));
+        next = l | (r << 16);
+        if (next == previous) return;
+    } while (!pendingPeaks.compare_exchange_weak(previous, next));
+}
+
+StereoPeaks takeStereoPeaks()
+{
+    const uint32_t peaks = pendingPeaks.exchange(0);
+    return {uint16_t(peaks), uint16_t(peaks >> 16)};
+}
+
 volatile int16_t scopeRingL[SCOPE_RING_SIZE] = {};
 volatile int16_t scopeRingR[SCOPE_RING_SIZE] = {};
 volatile uint16_t scopeWriteIndex = 0;
@@ -140,7 +161,6 @@ void audioCallback(
 
     size_t offset = 0;
 
-    uint16_t blockPeakL = 0, blockPeakR = 0;
 
     while (offset < sampleCount)
 
@@ -203,6 +223,7 @@ void audioCallback(
 
             eqPreampBank[bank];
 
+        uint16_t blockPeakL = 0, blockPeakR = 0;
         float visualEnergy = 0.0f;
 
         // Check ownership once per chunk. Only the callback changes fftIndex.
@@ -486,9 +507,7 @@ void audioCallback(
             }
         }
 
-        // Visual meter only: one store per callback/chunk (no TFT in audio).
-        stereoPeakLeft = blockPeakL;
-        stereoPeakRight = blockPeakR;
+        accumulatePeaks(blockPeakL, blockPeakR);
 
         i2s.write(
 

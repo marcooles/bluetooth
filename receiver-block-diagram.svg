@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="842" viewBox="0 0 1200 842" role="img" aria-labelledby="title description">
+  <title id="title">Bluetooth receiver hardware</title>
+  <desc id="description">A phone streams stereo audio over Bluetooth to the ESP32. The knob and KEY0 control the ESP32, which drives the display and sends audio over I²S to the PCM5102A DAC. Its analog output connects to powered speakers or an amplifier.</desc>
+  <style>
+    text { font-family: 'DejaVu Sans', sans-serif; fill: #142e46; font-size: 18px }
+    .name { font-weight: bold; font-size: 23px }
+    .heading { font-size: 16px; font-weight: bold; letter-spacing: 2px }
+    .control { fill: #6740af }
+    .audio { fill: #006e61 }
+    .display { fill: #125da6 }
+    .link { font-size: 16px; text-anchor: middle; font-weight: bold }
+    .wire { fill: none; stroke-width: 3; stroke-linejoin: round }
+    .settings { stroke: #7753b8; stroke-dasharray: 7 5; marker-end: url(#purple) }
+    .samples { stroke: #008477; marker-end: url(#green) }
+    .visual { stroke: #2874bd; marker-end: url(#blue) }
+    .box { stroke-width: 2; rx: 14 }
+    .light { fill: #fff }
+    .soft { fill: #cbdceb }
+  </style>
+  <defs>
+    <marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#7753b8" d="M0 0L8 4 0 8Z"/></marker>
+    <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#008477" d="M0 0L8 4 0 8Z"/></marker>
+    <marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#2874bd" d="M0 0L8 4 0 8Z"/></marker>
+  </defs>
+  <rect width="1200" height="842" fill="#f8fafc"/>
+  <rect width="1200" height="164" fill="#102b43"/>
+  <text x="36" y="49" class="light" style="font-size:32px;font-weight:bold">Bluetooth receiver hardware</text>
+  <g fill="#46ddcd">
+    <rect x="1066" y="28" width="8" height="14" rx="4"/><rect x="1083" y="17" width="8" height="36" rx="4"/>
+    <rect x="1100" y="24" width="8" height="22" rx="4"/><rect x="1117" y="12" width="8" height="46" rx="4"/>
+    <rect x="1134" y="20" width="8" height="30" rx="4"/><rect x="1151" y="28" width="8" height="14" rx="4"/>
+  </g>
+  <path d="M36 70H1164M600 86V148" stroke="#416077"/>
+  <text x="36" y="105" class="name light">Wireless input</text>
+  <text x="36" y="136" class="soft">Stream music from your phone over Bluetooth.</text>
+  <text x="632" y="105" class="name light">Stereo output</text>
+  <text x="632" y="136" class="soft">Connect powered speakers or an amplifier.</text>
+
+  <!-- Controls -->
+  <text x="36" y="207" class="heading control">01   CONTROLS</text>
+  <g fill="#f2edfc" stroke="#bca5e3" class="box">
+    <rect x="36" y="228" width="513" height="112" rx="14"/>
+    <rect x="651" y="228" width="513" height="112" rx="14"/>
+  </g>
+  <text x="57" y="269" class="name control">EC11 rotary knob</text>
+  <text x="57" y="308">Turn to change views. Press to edit EQ bands.</text>
+  <text x="672" y="269" class="name control">KEY0 button</text>
+  <text x="672" y="308">Switch the equalizer and limiter on or off.</text>
+  <path class="wire settings" d="M383 341V380H522V422"/>
+  <path class="wire settings" d="M817 341V380H678V422"/>
+
+  <!-- Audio path -->
+  <text x="36" y="406" class="heading audio">02   AUDIO PLAYBACK</text>
+  <g fill="#e1f7f2" stroke="#76c8b7" class="box">
+    <rect x="36" y="427" width="308" height="140" rx="14"/>
+    <rect x="856" y="427" width="308" height="140" rx="14"/>
+    <rect x="856" y="680" width="308" height="130" rx="14"/>
+  </g>
+  <rect x="446" y="427" width="308" height="140" rx="14" fill="#006e61"/>
+  <text x="57" y="468" class="name audio">Phone</text>
+  <text x="57" y="505">Sends stereo music over</text>
+  <text x="57" y="533">Bluetooth Classic (A2DP).</text>
+  <text x="467" y="468" class="name light">ESP32-WROOM</text>
+  <text x="467" y="505" class="light">Receives audio and applies</text>
+  <text x="467" y="533" class="light">the EQ and limiter if enabled.</text>
+  <text x="877" y="468" class="name audio">PCM5102A DAC</text>
+  <text x="877" y="505">Converts digital audio into</text>
+  <text x="877" y="533">left and right analog signals.</text>
+  <path class="wire samples" d="M345 500H441"/>
+  <path class="wire samples" d="M755 500H851"/>
+  <text x="395" y="484" class="link audio">Bluetooth</text>
+  <text x="805" y="484" class="link audio">I²S</text>
+  <path class="wire samples" d="M1010 568V675"/>
+  <text x="1083" y="616" class="link audio">Analog</text>
+  <text x="1083" y="638" class="link audio">stereo</text>
+  <text x="877" y="719" class="name audio">Powered speakers</text>
+  <text x="877" y="753">Use the AUX or LINE IN</text>
+  <text x="877" y="780">input for playback.</text>
+
+  <!-- Display path -->
+  <text x="36" y="659" class="heading display">03   DISPLAY</text>
+  <path class="wire visual" d="M600 568V675"/>
+  <text x="645" y="626" class="link display">SPI</text>
+  <rect x="36" y="680" width="718" height="130" rx="14" fill="#e8f3ff" stroke="#98bfea" stroke-width="2"/>
+  <text x="57" y="719" class="name display">ST7789 color display</text>
+  <text x="57" y="753">The 320 × 240 screen shows the spectrum, stereo levels,</text>
+  <text x="57" y="780">waveforms or equalizer settings across 14 views.</text>
+</svg>

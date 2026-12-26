@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="976" viewBox="0 0 1200 976" role="img" aria-labelledby="title description">
+  <title id="title">Bluetooth receiver software modules</title>
+  <desc id="description">InputManager sends controls to AppController and Equalizer. BluetoothManager feeds AudioEngine, which sends stereo audio to the DAC and separate display data to SpectrumAnalyzer and DisplayManager. DisplayManager delegates the spectrum views to SpectrumDisplay.</desc>
+  <style>
+    text { font-family: 'DejaVu Sans', sans-serif; fill: #142e46; font-size: 18px }
+    .name { font-weight: bold; font-size: 23px }
+    .heading { font-size: 16px; font-weight: bold; letter-spacing: 2px }
+    .control { fill: #6740af }
+    .audio { fill: #006e61 }
+    .display { fill: #125da6 }
+    .link { font-size: 16px; text-anchor: middle; font-weight: bold }
+    .wire { fill: none; stroke-width: 3; stroke-linejoin: round }
+    .settings { stroke: #7753b8; stroke-dasharray: 7 5; marker-end: url(#purple) }
+    .samples { stroke: #008477; marker-end: url(#green) }
+    .visual { stroke: #2874bd; marker-end: url(#blue) }
+    .box { stroke-width: 2; rx: 14 }
+    .light { fill: #fff }
+    .soft { fill: #cbdceb }
+  </style>
+  <defs>
+    <marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#7753b8" d="M0 0L8 4 0 8Z"/></marker>
+    <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#008477" d="M0 0L8 4 0 8Z"/></marker>
+    <marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#2874bd" d="M0 0L8 4 0 8Z"/></marker>
+  </defs>
+  <rect width="1200" height="976" fill="#f8fafc"/>
+  <rect width="1200" height="164" fill="#102b43"/>
+  <text x="36" y="49" class="light" style="font-size:32px;font-weight:bold">Bluetooth receiver software</text>
+  <g fill="#46ddcd">
+    <rect x="1066" y="28" width="8" height="14" rx="4"/><rect x="1083" y="17" width="8" height="36" rx="4"/>
+    <rect x="1100" y="24" width="8" height="22" rx="4"/><rect x="1117" y="12" width="8" height="46" rx="4"/>
+    <rect x="1134" y="20" width="8" height="30" rx="4"/><rect x="1151" y="28" width="8" height="14" rx="4"/>
+  </g>
+  <path d="M36 70H1164M600 86V148" stroke="#416077"/>
+  <text x="36" y="105" class="name light">main.cpp</text>
+  <text x="36" y="136" class="soft">Starts the modules and runs the display and input loop.</text>
+  <text x="632" y="105" class="name light">AppState</text>
+  <text x="632" y="136" class="soft">Shares connection, display mode, EQ and DSP status.</text>
+
+  <!-- Controls and filter settings -->
+  <text x="36" y="207" class="heading control">01   CONTROLS AND SETTINGS</text>
+  <g fill="#f2edfc" stroke="#bca5e3" class="box">
+    <rect x="36" y="228" width="308" height="130" rx="14"/>
+    <rect x="446" y="228" width="308" height="130" rx="14"/>
+    <rect x="856" y="228" width="308" height="130" rx="14"/>
+  </g>
+  <text x="57" y="267" class="name control">InputManager</text>
+  <text x="57" y="301">Reads the rotary knob,</text><text x="57" y="328">its switch and KEY0.</text>
+  <text x="467" y="267" class="name control">AppController</text>
+  <text x="467" y="301">Selects views, edits the EQ</text><text x="467" y="328">and toggles processing.</text>
+  <text x="877" y="267" class="name control">Equalizer</text>
+  <text x="877" y="301">Calculates filter coefficients</text><text x="877" y="328">and saves the five gains.</text>
+  <path class="wire settings" d="M345 300H441"/>
+  <path class="wire settings" d="M755 300H851"/>
+  <text x="395" y="284" class="link control">Events</text><text x="805" y="284" class="link control">Gains</text>
+  <path class="wire settings" d="M524 359V448"/>
+  <text x="452" y="401" class="link control">DSP on/off</text>
+  <path class="wire settings" d="M1010 359V412H681V448"/>
+  <text x="842" y="400" class="link control">Filter coefficients</text>
+
+  <!-- Audio callback and hardware output -->
+  <text x="36" y="432" class="heading audio">02   AUDIO PLAYBACK</text>
+  <g fill="#e1f7f2" stroke="#76c8b7" class="box">
+    <rect x="36" y="453" width="308" height="140" rx="14"/>
+    <rect x="856" y="453" width="308" height="140" rx="14"/>
+  </g>
+  <rect x="446" y="453" width="308" height="140" rx="14" fill="#006e61"/>
+  <text x="57" y="494" class="name audio">BluetoothManager</text>
+  <text x="57" y="531">Manages A2DP connections</text><text x="57" y="559">and registers the callback.</text>
+  <text x="467" y="494" class="name light">AudioEngine</text>
+  <text x="467" y="531" class="light">Applies EQ and limiting</text><text x="467" y="559" class="light">or passes audio through.</text>
+  <text x="877" y="494" class="name audio">PCM5102A DAC</text>
+  <text x="877" y="531">Hardware converts stereo</text><text x="877" y="559">samples to analog audio.</text>
+  <path class="wire samples" d="M345 526H441"/><path class="wire samples" d="M755 526H851"/>
+  <text x="395" y="510" class="link audio">PCM</text><text x="805" y="510" class="link audio">I²S</text>
+
+  <!-- Display paths run independently of playback -->
+  <path class="wire visual" d="M522 594V640H190V709"/>
+  <text x="367" y="629" class="link display">Output samples</text>
+  <path class="wire visual" d="M680 594V709"/>
+  <text x="853" y="653" class="link display">Stereo peaks and waveforms</text>
+  <text x="36" y="693" class="heading display">03   DISPLAY</text>
+  <g fill="#e8f3ff" stroke="#98bfea" class="box">
+    <rect x="36" y="714" width="308" height="130" rx="14"/>
+    <rect x="446" y="714" width="308" height="130" rx="14"/>
+    <rect x="856" y="714" width="308" height="130" rx="14"/>
+  </g>
+  <text x="57" y="753" class="name display">SpectrumAnalyzer</text>
+  <text x="57" y="787">Uses an FFT to measure</text><text x="57" y="814">16 frequency bands.</text>
+  <text x="467" y="753" class="name display">DisplayManager</text>
+  <text x="467" y="787">Draws gauges, scopes, EQ</text><text x="467" y="814">and connection prompts.</text>
+  <text x="877" y="753" class="name display">SpectrumDisplay</text>
+  <text x="877" y="787">Draws 10 spectrum views</text><text x="877" y="814">with 12 or 16 columns.</text>
+  <path class="wire visual" d="M190 845V890H1010V850"/><path class="wire visual" d="M755 787H851"/>
+  <rect x="492" y="871" width="216" height="32" fill="#f8fafc"/>
+  <text x="600" y="895" class="link display">Frequency levels</text>
+  <text x="805" y="771" class="link display">Draw</text>
+  <text x="600" y="946" text-anchor="middle" fill="#44576c">Both renderers use the same 320 × 240 TFT screen, fonts and drawing tools.</text>
+</svg>

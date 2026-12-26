@@ -24,7 +24,7 @@ The receiver saves your settings **3 seconds after the last adjustment** and res
 
 ## How it works
 
-![Music travels from the phone over Bluetooth to the ESP32, then over I²S to the PCM5102A converter and out to powered speakers. The ESP32 also drives the display.](./receiver-block-diagram.png)
+[![Music travels from the phone over Bluetooth to the ESP32, then over I²S to the PCM5102A converter and out to powered speakers. The ESP32 also drives the display.](./receiver-block-diagram.png)](./receiver-block-diagram.svg)
 
 1. **Bluetooth (BT)** carries stereo music from your phone. The receiver uses **A2DP**, the Bluetooth Classic standard for streaming audio.
 2. **ESP32** is the chip that receives the music and processes it digitally. This is called **digital signal processing (DSP)**. The **equalizer (EQ)** changes the balance between bass, midrange and treble. The **peak limiter** briefly lowers both stereo channels together when a loud peak could cause distortion.
@@ -41,6 +41,16 @@ Frequencies increase from left to right. Each column shows a range of frequencie
 [![All 14 display modes including 10 spectrum views, Dual Gauge, two oscilloscopes and the equalizer](./preview_visualizations.png)](./preview_visualizations.png)
 
 ## For builders
+
+### Software modules
+
+[![Receiver software showing how controls change audio processing and how output samples drive the display](./software-modules.svg)](./software-modules.svg)
+
+[main.cpp](./src/main.cpp) starts the receiver and runs the control and display loop. [AppState](./src/AppState.h) holds the connection status, selected view and processing settings.
+
+- **Controls** — [InputManager](./src/InputManager.cpp) turns knob movements and button presses into events. [AppController](./src/AppController.cpp) changes the view or asks [Equalizer](./src/Equalizer.cpp) to update the filters and save the gains.
+- **Playback** — [BluetoothManager](./src/BluetoothManager.cpp) registers a callback that receives decoded stereo samples (PCM). [AudioEngine](./src/AudioEngine.cpp) processes those samples and sends them to the DAC over I²S.
+- **Display** — [DisplayManager](./src/DisplayManager.cpp) uses stereo peaks for Dual Gauge and waveform samples for the scopes. For spectrum views, [SpectrumAnalyzer](./src/SpectrumAnalyzer.cpp) measures the frequencies and [SpectrumDisplay](./src/SpectrumDisplay.cpp) draws the columns. Playback continues while the screen refreshes.
 
 ### Wiring
 

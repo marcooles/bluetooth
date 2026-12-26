@@ -2,11 +2,11 @@
 
 enum VisualMode
 {
-    NEON_DYNAMIC = 0,
+    RAINBOW_LED = 0,
+    NEON_DYNAMIC,
     CENTER_BARS,
     MIRROR_LED,
     PEAK_HOLD,
-    RAINBOW_LED,
     VERTICAL_RAINBOW,
     COLOR_WAVE,
     PIXEL_MATRIX,

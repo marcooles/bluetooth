@@ -60,8 +60,8 @@ void loop()
         lastFrameMs = millis();
         hasFrame = true;
         if (visualMode < DUAL_GAUGE) processFFT();
-        if (visualMode != EQUALIZER) drawSpectrum(true);
         fftFrame.store(FFTFrame::Capturing);
+        if (visualMode != EQUALIZER) drawSpectrum(true);
     }
     else if (hasFrame && millis() - lastFrameMs >= frameTimeoutMs)
     {

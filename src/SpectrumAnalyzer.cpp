@@ -4,160 +4,57 @@
 
 #include "AppState.h"
 
-// ==================================================
-
-// FFT
-
-// ==================================================
-
-
-
-double vReal[FFT_SIZE];
-
-double vImag[FFT_SIZE];
-
-ArduinoFFT<double> FFT(
-
-    vReal,
-
-    vImag,
-
-    FFT_SIZE,
-
-    SAMPLE_RATE
-
-);
-
+// Single-precision FFT keeps the workspace the same size as the old
+// 1024-point double transform. Cache the symmetric Hamming window.
+float vReal[FFT_SIZE];
+static float vImag[FFT_SIZE];
+static ArduinoFFT<float> FFT(vReal, vImag, FFT_SIZE, SAMPLE_RATE, true);
 std::atomic<FFTFrame> fftFrame{FFTFrame::Capturing};
 
-// ==================================================
+float bands[BAND_COUNT] = {};
+float smoothedBands[BAND_COUNT] = {};
 
-// SPECTRUM
+static_assert(FFT_SIZE == 2048 && SAMPLE_RATE == 44100.0f && BAND_COUNT == 16,
+              "Review RTA bin edges for the new FFT configuration");
 
-// ==================================================
-
-
-
-
-
-float bands[BAND_COUNT] = {0};
-
-float smoothedBands[BAND_COUNT] = {0};
-
-float autoPeak = 1.0f;
-
-// Visualization-only frequency balance. These factors do NOT change PCM or EQ.
-// Bass is attenuated gently relative to mids/highs; adjust gradually if needed.
-constexpr float DISPLAY_BAND_GAIN[BAND_COUNT] =
-{
-    0.78f, 0.82f, 0.87f, 0.92f,
-    0.96f, 1.00f, 1.00f, 1.00f,
-    1.00f, 1.00f, 1.00f, 1.00f,
-    1.00f, 1.00f, 1.00f, 1.00f
-};
-
-// Extra visual headroom makes it harder for the tallest bar to remain
-// pinned to 100%. This affects only the shared visual scale.
+constexpr float DISPLAY_RANGE_DB = 42.0f;
+constexpr float REFERENCE_DECAY_DB_PER_SEC = 10.0f;
 constexpr float DISPLAY_HEADROOM = 1.025f;
+static float referenceDb;
 static uint32_t lastAnalysisMs;
 
 void resetSpectrumLevels()
 {
     memset(bands, 0, sizeof(bands));
     memset(smoothedBands, 0, sizeof(smoothedBands));
-    autoPeak = 1.0f;
+    referenceDb = 0.0f;
     lastAnalysisMs = millis();
 }
 
-static_assert(FFT_SIZE == 1024 && SAMPLE_RATE == 44100.0f && BAND_COUNT == 16,
-              "Review RTA bin edges for the new FFT configuration");
-
-static void calculateRTABands()
-{
-    for (uint8_t band = 0; band < BAND_COUNT; ++band)
-    {
-        const uint16_t startBin = rtaBinEdges[band];
-        const uint16_t endBinExclusive = rtaBinEdges[band + 1];
-
-        double sumSquares = 0.0;
-        uint16_t binCount = 0;
-
-        for (uint16_t bin = startBin;
-             bin < endBinExclusive;
-             bin++)
-        {
-            double magnitude =
-                vReal[bin];
-
-            sumSquares +=
-                magnitude *
-                magnitude;
-
-            binCount++;
-        }
-
-        if (binCount > 0)
-        {
-            // RTA: integrated power across the frequency band.
-            // Unlike average power per FFT bin, this preserves
-            // the energy contributed by the band's bandwidth.
-            // Keep the existing log display mapping in this step.
-            double rmsMagnitude = sqrt(sumSquares);
-
-            bands[band] =
-                log10f(
-                    static_cast<float>(
-                        rmsMagnitude
-                    ) +
-                    1.0f
-                );
-        }
-        else
-        {
-            bands[band] = 0.0f;
-        }
-    }
-}
-
 void processFFT()
-
 {
+    memset(vImag, 0, sizeof(vImag));
+    FFT.windowing(FFT_WIN_TYP_HAMMING, FFT_FORWARD);
+    FFT.compute(FFT_FORWARD);
 
-    FFT.windowing(
-
-        FFT_WIN_TYP_HAMMING,
-
-        FFT_FORWARD
-
-    );
-
-    FFT.compute(
-
-        FFT_FORWARD
-
-    );
-
-    FFT.complexToMagnitude();
-
-    // All visual modes use the same RTA frequency partition.
-    // They differ only in rendering and smoothing.
-    calculateRTABands();
+    // Integrate complex power directly. The common FFT scale cancels in
+    // the dB difference, and no per-bin square roots are needed.
+    float peakDb = 0.0f;
+    for (int i = 0; i < BAND_COUNT; ++i)
+    {
+        float power = 0.0f;
+        for (int k = rtaBinEdges[i]; k < rtaBinEdges[i + 1]; ++k)
+            power += vReal[k] * vReal[k] + vImag[k] * vImag[k];
+        bands[i] = 10.0f * log10f(max(1.0f, power));
+        peakDb = max(peakDb, bands[i]);
+    }
 
     const uint32_t now = millis();
     const float dt = constrain(float(now - lastAnalysisMs), 1.0f, 150.0f);
     lastAnalysisMs = now;
 
-    float framePeak = 0.0f;
-    for (int i = 0; i < BAND_COUNT; ++i)
-    {
-        // Suppress low-level FFT leakage to improve contrast between bands.
-        bands[i] = max(0.0f, bands[i] - 1.5f) * DISPLAY_BAND_GAIN[i];
-        framePeak = max(framePeak, bands[i]);
-    }
-
-    // Follow new peaks immediately and relax the reference slowly.
-    autoPeak = max(1.0f, max(framePeak * DISPLAY_HEADROOM,
-                              autoPeak * expf(-dt / 2300.0f)));
+    // One shared reference preserves the relative balance across bands.
+    referenceDb = max(peakDb, referenceDb - dt * REFERENCE_DECAY_DB_PER_SEC / 1000.0f);
 
     const bool fast = visualMode == MIRROR_LED || visualMode == RAINBOW_LED ||
                       visualMode == VERTICAL_RAINBOW || visualMode == COLOR_WAVE ||
@@ -166,8 +63,10 @@ void processFFT()
     const float releaseMs = visualMode == NEON_DYNAMIC ? 48.0f : fast ? 65.0f : 85.0f;
     const float rise = 1.0f - expf(-dt / attackMs);
     const float fall = 1.0f - expf(-dt / releaseMs);
+    const float floorDb = max(0.0f, referenceDb - DISPLAY_RANGE_DB);
     for (int i = 0; i < BAND_COUNT; ++i)
     {
+        bands[i] = max(0.0f, bands[i] - floorDb) / (DISPLAY_RANGE_DB * DISPLAY_HEADROOM);
         const float delta = bands[i] - smoothedBands[i];
         smoothedBands[i] += delta * (delta > 0 ? rise : fall);
     }
@@ -186,5 +85,5 @@ float get12Band(uint8_t band, float exponent)
     for (uint8_t i = groupedEdges[band]; i < groupedEdges[band + 1]; ++i)
         value = max(value, smoothedBands[i]);
 
-    return powf(constrain(value / autoPeak, 0.0f, 1.0f), exponent);
+    return powf(constrain(value, 0.0f, 1.0f), exponent);
 }

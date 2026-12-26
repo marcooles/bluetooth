@@ -32,9 +32,9 @@ StereoPeaks takeStereoPeaks()
 volatile int16_t scopeRingL[SCOPE_RING_SIZE] = {};
 volatile int16_t scopeRingR[SCOPE_RING_SIZE] = {};
 volatile uint16_t scopeWriteIndex = 0;
-// Visual-only AGC: one stereo-linked reference, never applied to I2S.
+// Dual Gauge only: one stereo-linked reference, never applied to I2S.
 // V1 stopped adapting at -58 dBFS and saturated at x24. Quiet Bluetooth
-// volume settings therefore remained visibly quieter on every display.
+// volume settings therefore remained visibly quieter on the gauge.
 // 16-bit PCM cannot be recovered when the phone transmits digital zero.
 constexpr float VISUAL_TARGET_RMS = 0.13f;
 constexpr float VISUAL_MIN_INPUT_RMS = 0.00003f; // ~ -90.5 dBFS
@@ -226,15 +226,17 @@ void audioCallback(
         uint16_t blockPeakL = 0, blockPeakR = 0;
         float visualEnergy = 0.0f;
 
-        // Check ownership once per chunk. Only the callback changes fftIndex.
-        static uint16_t fftIndex = 0;
-        FFTFrame frame = fftFrame.load();
-        if (frame == FFTFrame::Reset)
+        // Keep both halves even when the display skips a frame.
+        static float history[2][FFT_HOP];
+        static uint16_t offsetInHop = 0;
+        static uint8_t half = 0;
+        static bool primed = false;
+        if (fftFrame.load() == FFTFrame::Reset)
         {
-            fftIndex = 0;
+            offsetInHop = 0;
+            primed = false;
             fftFrame.store(FFTFrame::Capturing);
         }
-        bool capturing = frame != FFTFrame::Ready;
 
         for (size_t i = 0;
 
@@ -458,19 +460,20 @@ void audioCallback(
             if (aR > blockPeakR) blockPeakR = aR;
 
 
-            // FFT always follows what is actually sent to the DAC.
-            if (capturing)
+            history[half][offsetInHop++] = (static_cast<float>(outL) + outR) * 0.5f;
+            if (offsetInHop == FFT_HOP)
             {
-                vReal[fftIndex] = (static_cast<float>(meterL) + meterR) * 0.5f;
-                vImag[fftIndex] = 0.0;
-                if (++fftIndex == FFT_SIZE)
+                offsetInHop = 0;
+                if (primed && fftFrame.load() == FFTFrame::Capturing)
                 {
-                    fftIndex = 0;
-                    capturing = false;
-                    // A reset requested during this chunk wins over publication.
+                    memcpy(vReal, history[half ^ 1], sizeof(history[0]));
+                    memcpy(vReal + FFT_HOP, history[half], sizeof(history[0]));
+                    // A reset requested during the copy takes precedence.
                     FFTFrame expected = FFTFrame::Capturing;
                     fftFrame.compare_exchange_strong(expected, FFTFrame::Ready);
                 }
+                half ^= 1;
+                primed = true;
             }
         }
 

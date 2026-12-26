@@ -32,7 +32,9 @@ The receiver saves your settings **3 seconds after the last adjustment** and res
 
 ## What the display shows
 
-The receiver starts in **Neon Dynamic**. The screen follows the same audio sent to the DAC. The 10 spectrum views show which frequencies are strongest, the Dual Gauge meter shows left and right levels, and the two oscilloscopes trace the sound waves over time. The 14th view is the equalizer. The graphs scale automatically without changing playback volume.
+The receiver starts in **Rainbow LED**. A white marker tracks each column’s peak and falls as the sound fades. The screen follows the same audio sent to the DAC. The 10 spectrum views show which frequencies are strongest, the Dual Gauge meter shows left and right levels, and the two oscilloscopes trace the sound waves over time. The 14th view is the equalizer. The graphs scale automatically without changing playback volume.
+
+Every spectrum column uses the same gain. If the studio boosted the bass or you raise it with the equalizer, the bass bars reflect that change. The columns share one automatic scale, so they show the balance within a track rather than absolute loudness across tracks.
 
 Frequencies increase from left to right. Each column shows a range of frequencies. The number below it gives a representative frequency in Hz, so **1.7k** means **1,700 Hz**. The five numbers in cyan match the equalizer controls. Views with 12 columns combine some of the ranges shown separately in the 16-column views.
 
@@ -50,6 +52,12 @@ Frequencies increase from left to right. Each column shows a range of frequencie
 | KEY0 button | 19 |
 
 Connect all grounds together and the TFT backlight to 3.3 V. Pin assignments are in [HardwareConfig.h](./src/HardwareConfig.h) and [platformio.ini](./platformio.ini). PlatformIO configures TFT_eSPI directly.
+
+### Spectrum analysis
+
+The analyzer averages the left and right output samples and uses a 2,048-point fast Fourier transform (FFT) with a Hamming window. At 44.1 kHz, each window spans 46.4 ms and the FFT bins are 21.53 Hz apart. Windows overlap by 50%, so a new analysis can start every 23.2 ms. If rendering falls behind, the receiver skips a display update and keeps collecting continuous audio.
+
+The analyzer sums the power in each band and maps it onto a shared 42 dB range before applying each view’s response curve. Neighboring columns can still respond to a tone near a band boundary. The 130 Hz column covers FFT bins 5 through 7, centered around 129 Hz.
 
 ### Build and upload
 

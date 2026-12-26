@@ -27,11 +27,11 @@ struct Style
 };
 
 constexpr Style styles[] = {
+    {16, 25, 7, 2.35f, Landscape, cyan,               art::aurora,    art::rainbow},  // Rainbow LED
     {16, 29, 6, 2.45f, Landscape, violet,             art::orbit,     art::neon},     // Neon Dynamic
     {16, 88, 1, 2.00f, Horizon,   cyan},                                             // Center Bars
     {16, 12, 7, 2.20f, Horizon,   pink},                                             // Mirror LED
     {16, 25, 7, 1.55f, Landscape, rgb(49, 201, 188),  art::city,      art::peak},     // Peak Hold
-    {16, 25, 7, 2.35f, Landscape, cyan,               art::aurora,    art::rainbow},  // Rainbow LED
     {12, 23, 8, 2.05f, Landscape, cyan,               art::mountains, art::vertical}, // Vertical Rainbow
     {12, 25, 7, 2.20f, Waves,     pink},                                             // Color Wave
     {12, 18, 10, 1.95f, Matrix,   cyan},                                             // Pixel Matrix
@@ -202,7 +202,7 @@ void segment(const Style& style, int x, int w, int seg, uint16_t color, bool pea
     for (int side = 0; side <= int(mirror); ++side)
     {
         const int top = side ? center + seg * style.pitch + 1 : y - mark;
-        // Winamp's peak floats in the two-row gap. Peak Hold sits on the LED.
+        // Winamp's peak floats in the two-row gap. LED peaks sit on the segment.
         paint(x, top, w, h + mark, [&](int i, int j) -> uint16_t {
             const int row = j - top;
             if (peak && row < (mark ? 2 : 3))
@@ -314,8 +314,7 @@ void drawBand(const Style& style, int band, float delta, uint8_t wave)
     {
         const float input = visualMode == PEAK_HOLD
             ? 0.70f * bands[band] + 0.30f * smoothedBands[band] : smoothedBands[band];
-        const float level = input / (winamp ? fmaxf(autoPeak, 1.0f) : autoPeak);
-        n = powf(constrain(level, 0.0f, 1.0f), style.exponent);
+        n = powf(constrain(input, 0.0f, 1.0f), style.exponent);
     }
     const int active = constrain(int(n * style.steps + (winamp ? .5f : 0.f)), 0, style.steps);
     const int old = height[band];
@@ -335,12 +334,13 @@ void drawBand(const Style& style, int band, float delta, uint8_t wave)
     }
 
     int peak = 0;
-    if (visualMode == PEAK_HOLD || visualMode == WINAMP_CLASSIC)
+    const bool ledPeak = visualMode == PEAK_HOLD || visualMode == RAINBOW_LED;
+    if (ledPeak || visualMode == WINAMP_CLASSIC)
     {
         // Segments per millisecond, independent of the redraw rate.
-        const float fall = delta * (visualMode == PEAK_HOLD ? .020f : .027f);
+        const float fall = delta * (ledPeak ? .020f : .027f);
         peaks[band] = fmaxf(active, peaks[band] - fall);
-        peak = visualMode == PEAK_HOLD ? int(peaks[band]) : int(ceilf(peaks[band]));
+        peak = ledPeak ? int(peaks[band]) : int(ceilf(peaks[band]));
     }
     const int oldPeak = marker[band];
     marker[band] = peak;

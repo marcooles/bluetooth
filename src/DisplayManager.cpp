@@ -11,11 +11,11 @@ TFT_eSPI tft;
 
 const char* const visualModeNames[] =
 {
+    "RAINBOW LED",
     "NEON DYNAMIC",
     "CENTER BARS",
     "MIRROR LED",
     "PEAK HOLD",
-    "RAINBOW LED",
     "VERTICAL RAINBOW",
     "COLOR WAVE",
     "PIXEL MATRIX",

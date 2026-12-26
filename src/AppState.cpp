@@ -1,6 +1,6 @@
 #include "AppState.h"
 
-VisualMode visualMode = NEON_DYNAMIC;
+VisualMode visualMode = RAINBOW_LED;
 UiState uiState = PLAYBACK_MODE;
 uint8_t selectedEqBand = 0;
 SignalScreenState signalScreenState = SCREEN_WAITING_BT;
